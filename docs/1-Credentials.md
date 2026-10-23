@@ -68,6 +68,7 @@ You can refer to: [Environment Variable Setup](#environment-variable-setup)
 | `SamlCredentialProvider` | STS AssumeRoleWithSAML | Yes | SAML federation |
 | `EnvironmentVariableCredentialProvider` | Read AK/SK(/Token) from env | No | CI/CD and container env injection |
 | `CLIConfigCredentialProvider` | Read from `$HOME/.byteplus/config.json` | Depends on mode | Reuse CLI profile and login state |
+| `CLIOrDefaultCredentialProvider` | CLI profile selected like the `bp` CLI, else the default chain | Depends on selection | Tools that pick credentials like `bp` |
 | `EcsRoleCredentialProvider` | Read from ECS IMDS | Yes | ECS instance role credentials |
 | `DefaultCredentialProvider` | Default chain wrapper | Depends on delegated provider | No AK/SK in application code |
 
@@ -86,6 +87,8 @@ You can refer to: [Environment Variable Setup](#environment-variable-setup)
 - CLI config:
   - `BYTEPLUS_CLI_CONFIG_FILE`
   - `BYTEPLUS_PROFILE`
+  - `BYTEPLUS_CLI_PROFILE` (fallback of `BYTEPLUS_PROFILE`, used by `CLIOrDefaultCredentialProvider`)
+  - `BYTEPLUS_DISABLE_DEFAULT_CREDENTIALS` (`CLIOrDefaultCredentialProvider` only)
 - ECS metadata:
   - `BYTEPLUS_ECS_METADATA`
   - `BYTEPLUS_ECS_METADATA_DISABLED`
@@ -382,11 +385,11 @@ Supported profile `mode`:
   - Optional: `session-token` — when the source `access-key` / `secret-key` are themselves STS temporaries (e.g. issued by SSO/OIDC), this token is forwarded to the chained AssumeRole call as `X-Security-Token`.
 - `OIDC` (delegates to `OidcCredentialProvider`)
 - `EcsRole` (delegates to `EcsRoleCredentialProvider`)
-- `SSO` (reads STS credentials from the CLI sso cache; SDK refreshes access token in-memory and never writes the cache file)
-- `console-login` (reads STS credentials from the CLI console-login cache; SDK refreshes via OAuth `refresh_token` in-memory and never writes the cache file)
+- `SSO` (reads STS credentials from the CLI sso cache; by default the SDK refreshes the access token in memory only and does not write the cache file; see below for explicit refresh)
+- `console-login` (reads STS credentials from the CLI console-login cache; by default the SDK refreshes via OAuth `refresh_token` in memory only and does not write the cache file; see below for explicit refresh)
   - Required: `login-session`
   - Run `bp login` first so the CLI writes `mode: "console-login"` and `login-session` into the selected profile.
-  - Reads the cache written by the `bp login` CLI command at `<cli-config-dir>/login/cache/<sha1(login_session)>.json`. Refresh is performed automatically via the OAuth `refresh_token` grant when the cached STS credentials are near expiry; the SDK updates its in-memory state only and never writes the cache file.
+  - Reads the cache written by the `bp login` CLI command at `<cli-config-dir>/login/cache/<sha1(login_session)>.json` (directory overridable via `BYTEPLUS_LOGIN_CACHE_DIRECTORY`). Refresh is performed automatically via the OAuth `refresh_token` grant when the cached STS credentials are near expiry; by default the result is kept in memory only.
 
 > Mode matching is case-insensitive.
 
@@ -412,34 +415,144 @@ public class SampleCode {
 
 #### Runtime Refresh Behavior (sso / console-login)
 
-For `sso` and `console-login` modes the SDK owns refresh in memory and never
-writes any local file. Key invariants:
+For `sso` and `console-login` modes the SDK offers two refresh styles:
 
-- **Config-responsive refresh**: when `CLIConfigCredentialProvider` refreshes,
-  it re-reads `config.json` and rebuilds the credential delegate, so profile,
-  mode, or AK changes are picked up at the next refresh boundary. Within a
-  single expiry cycle the delegate keeps an in-memory snapshot of the token
-  cache.
-- **Read-only on disk**: `config.json`, `~/.byteplus/sso/cache/*.json` and
-  `~/.byteplus/login/cache/*.json` are read on refresh and once more if the
-  OAuth server rejects the in-memory refresh token (`invalid_grant` fallback).
-  They are never written by the SDK.
-- **In-memory refresh**: when the cached `access_token` is past its expiry
-  buffer (60 seconds), the SDK exchanges the cached `refresh_token` at the
-  OAuth `/token` endpoint and updates its in-memory state. SSO then calls
-  CloudIdentity Portal `GetRoleCredentials`; console-login parses STS from the
-  refreshed signin access token.
-- **Invalid-grant fallback**: when OAuth rejects the refresh token, the SDK
-  re-reads the cache file from disk once. If the disk `refresh_token` differs
-  from the in-memory one (i.e. `bp login` / `bp sso login` rotated it under the
-  SDK), the SDK retries with the disk refresh token; otherwise it reports an
-  actionable error pointing at `bp login` (console-login) or `bp sso login`
-  (SSO).
-- **Refresh-token expiry**: when the SDK exhausts both the in-memory and disk
-  refresh tokens, it raises a clear error instructing the user to run
-  `bp login` (console-login) or `bp sso login` (SSO).
-- **Concurrency**: refresh is serialized by `CredentialProvider`, so concurrent
-  callers share a single in-flight refresh.
+- **Default (`new CLIConfigCredentialProvider(...)` / default credential chain):
+  in-memory refresh only.** Every renewal re-reads `config.json` and rebuilds the
+  credential delegate (profile, mode, or AK changes are picked up at the next
+  refresh boundary), and re-reads `~/.byteplus/login/cache/*.json`
+  (console-login) or `~/.byteplus/sso/cache/*.json` (SSO). A cached
+  `access_token` outside its 60-second expiry buffer is used directly;
+  otherwise the cached `refresh_token` is exchanged at the OAuth `/token`
+  endpoint and the result is kept in memory only. No file is written and no
+  lock file is created. SSO then calls CloudIdentity Portal
+  `GetRoleCredentials`; console-login parses STS from the signin access token.
+- **Explicit refresh (`CLIConfigCredentialProvider.refreshCliCredentials`):
+  refresh and write back to the cache.** Intended for command-line tools that
+  consume BytePlus CLI credentials: call it at the start of each command; when
+  the `access_token` has expired it is renewed and written back, so later
+  processes (including the default style) reuse it instead of refreshing every
+  time. The returned `CLIRefreshResult` exposes the credentials
+  (`getValue()`) plus `isRefreshed()`, `isPersisted()` and `getPersistError()`.
+  Other modes do not involve a token cache and simply return credentials
+  (`isRefreshed()` is `false`).
+
+Explicit refresh follows the shared cache protocol used by `bp` and all
+language SDKs (implementation:
+[`CLITokenCacheStore.java`](https://github.com/byteplus-sdk/byteplus-java-sdk-v2/blob/main/byteplus-java-sdk-v2-core/src/main/java/com/byteplus/auth/CLITokenCacheStore.java)):
+
+- The OAuth refresh itself is not locked; write-back holds `<cache file>.lock`
+  (created atomically with create-new semantics). If the lock exists the
+  write-back is skipped; a lock older than 10 seconds (by modification time) is
+  treated as a leftover, removed, and retried once. The cache is re-read while
+  holding the lock. Right before the final rename the SDK checks again that the
+  lock is still its own and the cache is byte-identical to what it re-read; if
+  `bp login` / `bp logout` ran in between, the write-back is skipped
+  (credentials are still returned). This narrows, but cannot fully close, the
+  window against a concurrent login / logout: in rare timing, a cache may
+  reappear once after logout, or one new login may be overwritten; simply run
+  `bp logout` / `bp login` again.
+- A deleted cache (`bp logout` / `bp sso logout`) is never recreated, and a
+  cache already updated by another process is not overwritten. In both cases
+  `isPersisted()` is `false` and `getPersistError()` is `null`.
+- Write-back patches the latest content on disk, overwriting only the refreshed
+  fields (console-login: `access_token`, `issued_at`, `expires_in`, plus
+  `refresh_token` / `token_type` / `id_token` / `scope` when returned non-empty;
+  SSO: `access_token`, `expires_at`, plus `refresh_token` when non-empty) and
+  preserving every other field (including unknown fields and large integers).
+  The file is replaced through a temp file in the same directory and an atomic
+  rename, with mode 0600.
+- On real write failures (unwritable directory, disk full, ...) `getPersistError()`
+  reports the reason; the returned credentials are still usable, the cache file
+  is left untouched, and the next process refreshes again. When another process
+  is writing back the write-back is skipped silently.
+- Write-back is a whole-file atomic replace, so concurrent writers always leave a
+  complete file; the last replace wins.
+- `bp login` / `bp logout` take precedence: they remove the lock file first and
+  then write or delete the cache. CLIs can use
+  `CLITokenCacheStore.saveTokenCacheFile` / `removeTokenCacheFile` for this.
+- Long-lived processes that reuse one credential object can use
+  `CLIConfigCredentialProvider.createPersistent(profileName, configPath)`: the
+  first resolution and every later renewal are written back; the reason of the
+  latest failed write-back is available from `getLastPersistError()`.
+- The SDK never writes `config.json`; SSO role STS credentials are kept in
+  memory only.
+
+Common to both styles:
+
+- **Logout**: once the cache is deleted the SDK no longer renews with an
+  in-memory `refresh_token` and reports an error asking to log in again; STS
+  credentials already obtained remain usable until they expire.
+- **Refresh-token rejection**: when the server rejects the `refresh_token`, the
+  SDK raises an error asking to run `bp login` (console-login) or
+  `bp sso login` (SSO). Because every renewal re-reads the cache from disk, the
+  next renewal after a re-login uses the new token.
+- **Concurrency**: in-process refresh is serialized by `CredentialProvider`, so
+  concurrent callers share a single in-flight refresh.
+
+```java
+import com.byteplus.auth.CLIRefreshResult;
+import com.byteplus.auth.CLIConfigCredentialProvider;
+
+// null selects the default config file; profile: BYTEPLUS_PROFILE > current > "default"
+CLIRefreshResult result = CLIConfigCredentialProvider.refreshCliCredentials(null, null);
+if (result.getPersistError() != null) {
+    // credentials are usable; they just could not be written back
+}
+System.out.println(result.getValue().getAk());
+```
+
+### CLI-or-Default Credential Provider
+
+`CLIOrDefaultCredentialProvider` selects credentials the same way the `bp` CLI
+does for an API call: a CLI profile when one is selected, otherwise the default
+credential chain. Use it in tools that should pick credentials like `bp`.
+
+The selection happens once, in the constructor:
+
+1. Config file: constructor `configPath` > `BYTEPLUS_CLI_CONFIG_FILE` >
+   `$HOME/.byteplus/config.json` (same as `CLIConfigCredentialProvider`). A missing
+   file means there is no config. A file that cannot be read, is not valid JSON,
+   or whose `current` / `profiles` have the wrong JSON type is also treated as no
+   config, as the CLI ignores a config file it cannot decode.
+2. Explicit `profileName` (trimmed, non-empty): the profile must exist in the
+   config file, otherwise the constructor throws `ApiException` with the message
+   `profile '<name>' not found in config file.` Source: `explicit`.
+3. Otherwise the profile name is `current` in the config file, else
+   `BYTEPLUS_PROFILE`, else `BYTEPLUS_CLI_PROFILE` (`current` takes precedence over the environment
+   variables). If that profile exists it is used (source `current`,
+   `env:BYTEPLUS_PROFILE` or `env:BYTEPLUS_CLI_PROFILE`); if it does not exist, the default chain is
+   used. This is not an error.
+4. A selected profile is resolved by `CLIConfigCredentialProvider` with the
+   profile name passed explicitly, so environment credentials such as
+   `BYTEPLUS_ACCESS_KEY` / `BYTEPLUS_SECRET_KEY` never override it.
+5. Without a profile: if `BYTEPLUS_DISABLE_DEFAULT_CREDENTIALS` is exactly `true`
+   the constructor throws `ApiException`; otherwise `DefaultCredentialProvider`
+   is used (source `default-chain`). Its `CLIConfigCredentialProvider` step keeps
+   its own profile order described above.
+
+`getProfileName()` (`null` for the default chain), `getSource()` and
+`usesDefaultChain()` report the selection. Refreshes stay in memory and no file
+is written; to write refreshed sso / console-login tokens back to the token
+cache, use `CLIConfigCredentialProvider.refreshCliCredentials`.
+
+```java
+import com.byteplus.ApiClient;
+import com.byteplus.auth.CLIOrDefaultCredentialProvider;
+import com.byteplus.auth.CredentialProvider;
+
+public class SampleCode {
+    public static void main(String[] args) throws Exception {
+        // null: no explicit profile; null: default config file
+        CLIOrDefaultCredentialProvider provider = new CLIOrDefaultCredentialProvider(null, null);
+        System.out.println(provider.getSource() + " " + provider.getProfileName());
+
+        ApiClient apiClient = new ApiClient()
+            .setCredentialProvider(new CredentialProvider(provider))
+            .setRegion("ap-singapore-1");
+    }
+}
+```
 
 ### ECS Role Credential Provider
 

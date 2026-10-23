@@ -62,6 +62,7 @@ setx BYTEPLUS_SESSION_TOKEN yourSessionToken /M
 | `SamlCredentialProvider` | STS AssumeRoleWithSAML | 是 | SAML 联邦身份 |
 | `EnvironmentVariableCredentialProvider` | 从环境变量读取 AK/SK(/Token) | 否 | CI/CD、容器注入 |
 | `CLIConfigCredentialProvider` | 读取 `$HOME/.byteplus/config.json` | 取决于 mode | 复用 CLI 配置和登录态 |
+| `CLIOrDefaultCredentialProvider` | 按 `bp` CLI 规则选择 profile，未选中时使用默认凭证链 | 取决于选择结果 | 需要与 `bp` 一致选择凭证的工具 |
 | `EcsRoleCredentialProvider` | 从 ECS IMDS 获取凭证 | 是 | ECS 实例角色 |
 | `DefaultCredentialProvider` | 默认凭证链包装 | 取决于代理 Provider | 业务代码不写 AK/SK |
 
@@ -80,6 +81,8 @@ setx BYTEPLUS_SESSION_TOKEN yourSessionToken /M
 - CLI 配置：
   - `BYTEPLUS_CLI_CONFIG_FILE`
   - `BYTEPLUS_PROFILE`
+  - `BYTEPLUS_CLI_PROFILE`（`BYTEPLUS_PROFILE` 的后备，仅 `CLIOrDefaultCredentialProvider` 使用）
+  - `BYTEPLUS_DISABLE_DEFAULT_CREDENTIALS`（仅 `CLIOrDefaultCredentialProvider` 使用）
   - `BYTEPLUS_LOGIN_CACHE_DIRECTORY`
 - ECS 元数据：
   - `BYTEPLUS_ECS_METADATA`
@@ -380,11 +383,11 @@ public class SampleCode {
   - 可选：`session-token` —— 当源 `access-key` / `secret-key` 本身是 STS 临时凭证（比如 SSO/OIDC 下发的），这个 token 会带到链式 AssumeRole 请求的 `X-Security-Token` header。
 - `OIDC`（委托给 `OidcCredentialProvider`）
 - `EcsRole`（委托给 `EcsRoleCredentialProvider`）
-- `SSO`（从 CLI sso 缓存读取 STS 凭证；SDK 自动在内存中刷新 access token，永不写入缓存文件）
-- `console-login`（从 CLI console-login 缓存读取 STS 凭证；SDK 通过 OAuth `refresh_token` 在内存中自动刷新，永不写入缓存文件）
+- `SSO`（从 CLI sso 缓存读取 STS 凭证；默认只在内存中刷新 access token，不写入缓存文件；主动刷新方式见下文）
+- `console-login`（从 CLI console-login 缓存读取 STS 凭证；默认通过 OAuth `refresh_token` 只在内存中刷新，不写入缓存文件；主动刷新方式见下文）
   - 必填：`login-session`
   - 请先运行 `bp login`，确保 CLI 将 `mode: "console-login"` 和 `login-session` 写入所选 profile。
-  - SDK 会读取 `bp login` 写入的缓存文件：`<cli-config-dir>/login/cache/<sha1(login_session)>.json`。当缓存中的 STS 凭证接近过期时，SDK 会通过 OAuth `refresh_token` grant 自动刷新；刷新结果只更新内存状态，永不写回缓存文件。
+  - SDK 会读取 `bp login` 写入的缓存文件：`<cli-config-dir>/login/cache/<sha1(login_session)>.json`（可用 `BYTEPLUS_LOGIN_CACHE_DIRECTORY` 指定目录）。当缓存中的 STS 凭证接近过期时，SDK 会通过 OAuth `refresh_token` grant 自动刷新；默认刷新结果只保存在内存中。
 
 > mode 不区分大小写。
 
@@ -410,26 +413,118 @@ public class SampleCode {
 
 #### 运行时刷新行为（sso / console-login）
 
-`sso` 与 `console-login` 模式下，SDK 自管理刷新，且**永不写入任何本地文件**：
+`sso` 与 `console-login` 模式下，SDK 提供两种刷新方式：
 
-- **配置响应式刷新**：当 `CLIConfigCredentialProvider` 刷新时，SDK 会重新读取
-  `config.json` 并重建凭证代理，使 profile、mode 或 AK 的变更在下次刷新边界
-  自动生效。在单次过期周期内，代理会在内存中维护 token cache 的快照。
-- **只读磁盘**：`config.json`、`~/.byteplus/sso/cache/*.json` 与
-  `~/.byteplus/login/cache/*.json` 会在刷新时读取；当 OAuth 服务端拒绝内存中的
-  refresh token 时，还会再读一次磁盘执行 `invalid_grant` fallback。SDK 永不写入。
-- **内存刷新**：缓存的 `access_token` 进入到期窗口（60 秒）后，SDK 使用缓存的
-  `refresh_token` 调 OAuth `/token` 端点续期，并只更新内存状态。SSO 随后调用
-  CloudIdentity Portal `GetRoleCredentials`；console-login 则从刷新后的 signin
-  access token 中解析 STS 凭证。
-- **invalid_grant fallback**：当 OAuth 拒绝 refresh token 时，SDK 会重新读取一次
-  cache 文件。若磁盘上的 `refresh_token` 与内存不同（说明 `bp login` /
-  `bp sso login` 在期间更新过），SDK 会用磁盘 refresh token 重试；否则报错并
-  提示用户运行 `bp login`（console-login）或 `bp sso login`（SSO）。
-- **refresh_token 过期**：当内存和磁盘上的 refresh token 都不可用时，SDK 会抛出
-  明确错误，提示用户重新运行 `bp login`（console-login）或 `bp sso login`（SSO）。
-- **并发**：刷新由 `CredentialProvider` 串行化，多个并发调用方会共享同一次
+- **默认（`new CLIConfigCredentialProvider(...)` / 默认凭证链）：只在内存中刷新**。
+  每次需要续期时，SDK 都会重新读取 `config.json` 并重建凭证代理（profile、mode
+  或 AK 的变更在下次刷新边界生效），同时重新读取
+  `~/.byteplus/login/cache/*.json`（console-login）或 `~/.byteplus/sso/cache/*.json`
+  （SSO）；缓存中的 `access_token` 尚未进入到期窗口（60 秒）时直接使用，否则用
+  缓存中的 `refresh_token` 调 OAuth `/token` 续期，结果只保存在内存中，不写任何
+  文件、不创建锁文件。SSO 模式随后调 CloudIdentity Portal `GetRoleCredentials`
+  获取 STS 凭证；console-login 则从 signin access token 中解析 STS 凭证。
+- **主动刷新（`CLIConfigCredentialProvider.refreshCliCredentials`）：刷新并写回缓存**。
+  适用于接入 BytePlus CLI 凭证的命令行工具：在每次命令开始时调用，`access_token`
+  过期时续期并写回缓存，后续进程（包括默认方式）直接复用，不必每次都刷新。返回值
+  `CLIRefreshResult` 包含凭证 `getValue()` 以及 `isRefreshed()`、
+  `isPersisted()`、`getPersistError()`。其他 mode 不涉及 token 缓存，直接返回凭证
+  （`isRefreshed()` 为 `false`）。
+
+主动刷新遵循 `bp` 与各语言 SDK 共用的共享缓存协议（实现见
+[`CLITokenCacheStore.java`](https://github.com/byteplus-sdk/byteplus-java-sdk-v2/blob/main/byteplus-java-sdk-v2-core/src/main/java/com/byteplus/auth/CLITokenCacheStore.java)）：
+
+- 刷新 OAuth token 不加锁；写回时持有 `<缓存文件>.lock`（以 create-new 方式原子
+  创建）。锁已存在时跳过写回；锁文件超过 10 秒（按修改时间）视为残留，删除后
+  再试一次。持锁后重读缓存。最终 rename 前再次确认锁仍属于自己、缓存与持锁时重读的
+  内容逐字节一致；期间若执行了 `bp login` / `bp logout`，则跳过写回（凭证照常返回）。
+  这只能缩小、不能完全消除与 login/logout 并发时的窗口：极端时序下，logout 后缓存
+  可能被写回一次，或一次新的 login 被覆盖；重新执行 `bp logout` / `bp login` 即可。
+- 缓存已被删除（`bp logout` / `bp sso logout`）则不重建；缓存已被其他进程更新
+  则放弃写回。这两种情况下 `isPersisted()` 为 `false`，`getPersistError()` 为 `null`。
+- 写回以磁盘上的最新内容为基底，只覆盖本次更新的字段（console-login：
+  `access_token`、`issued_at`、`expires_in`，以及服务端返回非空时的
+  `refresh_token` / `token_type` / `id_token` / `scope`；SSO：`access_token`、
+  `expires_at`，以及非空时的 `refresh_token`），保留其他字段（包括未知字段与
+  大整数），通过同目录临时文件 + 原子 rename 替换，文件权限 0600。
+- 目录不可写、磁盘已满等写回失败时，`getPersistError()` 给出原因；返回的凭证
+  仍然可用，缓存文件保持原样，下一个进程会重新刷新。其他进程正在写回时静默跳过。
+- 写回是整文件原子替换，多个进程并发写入时文件始终完整，最后一次替换生效。
+- `bp login` / `bp logout` 优先级最高：先删除锁文件，再写入或删除缓存。CLI 可使用
+  `CLITokenCacheStore.saveTokenCacheFile` / `removeTokenCacheFile` 实现该行为。
+- 需要长期复用同一凭证对象（如长时间运行的进程）时，可使用
+  `CLIConfigCredentialProvider.createPersistent(profileName, configPath)`，首次获取与
+  后续到期续期都会写回缓存；最近一次写回失败的原因见 `getLastPersistError()`。
+- SDK 不写 `config.json`；SSO 的角色 STS 只保存在内存中。
+
+两种方式的共同行为：
+
+- **登出**：缓存被删除后，SDK 不会再用内存中的 `refresh_token` 续期，并报错提示
+  重新登录；已经取得的 STS 在到期前仍可使用。
+- **refresh_token 失效**：服务端拒绝 `refresh_token` 时，SDK 报错并提示重跑
+  `bp login`（console-login）或 `bp sso login`（SSO）。由于每次续期都会重新读取
+  磁盘缓存，重新登录后下一次续期即使用新的 token。
+- **并发**：进程内刷新由 `CredentialProvider` 串行化，多个并发调用方会共享同一次
   in-flight refresh。
+
+```java
+import com.byteplus.auth.CLIRefreshResult;
+import com.byteplus.auth.CLIConfigCredentialProvider;
+
+// null：默认配置文件；profile 依次取 BYTEPLUS_PROFILE > current > "default"
+CLIRefreshResult result = CLIConfigCredentialProvider.refreshCliCredentials(null, null);
+if (result.getPersistError() != null) {
+    // 凭证可用，只是未能写回缓存
+}
+System.out.println(result.getValue().getAk());
+```
+
+### CLI 优先、默认凭证链兜底的 Provider
+
+`CLIOrDefaultCredentialProvider` 按 `bp` CLI 调用 API 时的规则选择凭证：选中了
+CLI profile 时使用该 profile，否则使用默认凭证链。适用于需要与 `bp` 保持一致
+凭证选择行为的工具。
+
+选择在构造时一次性完成：
+
+1. 配置文件：构造参数 `configPath` > `BYTEPLUS_CLI_CONFIG_FILE` >
+   `$HOME/.byteplus/config.json`（与 `CLIConfigCredentialProvider` 相同）。文件不存在
+   视为没有配置；文件无法读取、不是合法 JSON，或 `current` / `profiles` 的 JSON
+   类型不正确时，同样视为没有配置（CLI 也会忽略无法解析的配置文件）。
+2. 显式 `profileName`（去除首尾空白后非空）：该 profile 必须存在于配置文件中，
+   否则构造时抛出 `ApiException`，消息为 `profile '<name>' not found in config file.`；
+   来源为 `explicit`。
+3. 否则 profile 名依次取配置文件的 `current`、`BYTEPLUS_PROFILE`、`BYTEPLUS_CLI_PROFILE`
+   （`current` 优先于环境变量）。该 profile 存在时使用它（来源为 `current`、
+   `env:BYTEPLUS_PROFILE` 或 `env:BYTEPLUS_CLI_PROFILE`）；不存在时使用默认凭证链，不报错。
+4. 选中的 profile 由 `CLIConfigCredentialProvider` 解析，并显式传入 profile 名，
+   因此 `BYTEPLUS_ACCESS_KEY` / `BYTEPLUS_SECRET_KEY` 等环境变量凭证不会覆盖它。
+5. 未选中 profile 时：`BYTEPLUS_DISABLE_DEFAULT_CREDENTIALS` 恰好为 `true` 则构造时
+   抛出 `ApiException`；否则使用 `DefaultCredentialProvider`（来源为
+   `default-chain`），其中的 `CLIConfigCredentialProvider` 一步仍按上文的 profile
+   优先级解析。
+
+可通过 `getProfileName()`（使用默认凭证链时为 `null`）、`getSource()` 和
+`usesDefaultChain()` 查看选择结果。刷新只在内存中进行，不写任何文件；如需将
+sso / console-login 刷新后的 token 写回缓存，请使用
+`CLIConfigCredentialProvider.refreshCliCredentials`。
+
+```java
+import com.byteplus.ApiClient;
+import com.byteplus.auth.CLIOrDefaultCredentialProvider;
+import com.byteplus.auth.CredentialProvider;
+
+public class SampleCode {
+    public static void main(String[] args) throws Exception {
+        // null：不指定 profile；null：使用默认配置文件
+        CLIOrDefaultCredentialProvider provider = new CLIOrDefaultCredentialProvider(null, null);
+        System.out.println(provider.getSource() + " " + provider.getProfileName());
+
+        ApiClient apiClient = new ApiClient()
+            .setCredentialProvider(new CredentialProvider(provider))
+            .setRegion("ap-singapore-1");
+    }
+}
+```
 
 ### ECS Role 凭证 Provider
 
