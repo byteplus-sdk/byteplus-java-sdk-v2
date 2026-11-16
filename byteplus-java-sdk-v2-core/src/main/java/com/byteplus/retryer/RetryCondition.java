@@ -13,7 +13,7 @@ import java.util.SortedSet;
 import java.util.TreeSet;
 
 public abstract class RetryCondition implements Cloneable {
-    protected Set<String> retryErrorCodes;
+    protected Set<String> retryErrorCodes = new HashSet<>();
 
     /**
      * Copy this condition, preserving its runtime type and independently copying
