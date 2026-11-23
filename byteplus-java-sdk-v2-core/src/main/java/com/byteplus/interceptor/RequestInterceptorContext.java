@@ -12,6 +12,15 @@ import java.util.UUID;
 
 public class RequestInterceptorContext {
     private com.byteplus.auth.CredentialProvider credentialProvider;
+    private boolean refreshableCredentials;
+
+    public boolean hasRefreshableCredentials() {
+        return refreshableCredentials;
+    }
+
+    public void setRefreshableCredentials(boolean refreshableCredentials) {
+        this.refreshableCredentials = refreshableCredentials;
+    }
 
     public com.byteplus.auth.CredentialProvider getCredentialProvider() {
         return credentialProvider;
