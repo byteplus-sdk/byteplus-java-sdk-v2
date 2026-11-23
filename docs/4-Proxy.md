@@ -56,7 +56,13 @@ This setting applies to the SDK-managed `ProxySelector`, including proxies obtai
 | `setCaFile(String)` | PEM CA bundle for STS certificate verification. Empty together with `insecureSkipVerify=false` restores the original transport TLS settings, possibly custom. JVM default trust applies only if those settings were not customized. |
 | `setInsecureSkipVerify(boolean)` | Defaults to `false`. `true` disables certificate and hostname verification and takes precedence over CAFile. Debugging only; never enable in production. |
 
-Explicit provider proxy settings take precedence over the bound client's explicitly configured `httpProxy` or `httpsProxy`, selected by the **STS URL** scheme, not the business API scheme. With neither configured, OIDC/SAML retain URLConnection proxy selection, including JVM `http.proxyHost` / `http.proxyPort` and `https.proxyHost` / `https.proxyPort` system properties. They do not parse `HTTP_PROXY` / `HTTPS_PROXY` or their lowercase variants. AssumeRole retains its original ApiClient proxy selection, including supported proxy environment variables. Environment variables are not copied into provider options.
+Explicit provider proxy settings take precedence over the bound client's explicitly configured `httpProxy` or `httpsProxy`, selected by the **STS URL** scheme, not the business API scheme. With neither configured, OIDC/SAML use the JVM default `ProxySelector`, including JVM `http.proxyHost` / `http.proxyPort` and `https.proxyHost` / `https.proxyPort` system properties. They do not parse `HTTP_PROXY` / `HTTPS_PROXY` or their lowercase variants. AssumeRole retains its original ApiClient proxy selection, including supported proxy environment variables. Environment variables are not copied into provider options.
+
+HTTP STS requests use OkHttp absolute-form proxy requests; default ports such as `:80` are normalized away without changing the destination. Proxy Basic authorization remains on the HTTP proxy request; HTTPS uses CONNECT without forwarding that header to the origin.
+
+For HTTP STS, when no proxy URL credentials are supplied, a Basic 407 from the actual HTTP proxy can use the JVM `Authenticator`. A Basic 401 from the STS origin can also use it on the JVM-routed transport. Proxy credentials are sent only on requests through the proxy that challenged for them.
+
+For OIDC/SAML over HTTPS without an explicit proxy, TLS negotiation uses the protocols and cipher suites enabled by the SSL socket factory. The JVM properties `https.protocols` and `https.cipherSuites`, when set, narrow those choices. This does not disable certificate or hostname checks.
 
 For these three exact built-in classes supplied directly through `CredentialProvider`, `ApiClient` lazily snapshots provider configuration on first credential access. Each client owns a separate credential cache and refresh lock; the supplied provider is never updated with client fallback. Configure the source provider before first access.
 
