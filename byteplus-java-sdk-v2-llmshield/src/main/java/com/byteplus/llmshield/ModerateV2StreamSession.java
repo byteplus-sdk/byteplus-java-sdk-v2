@@ -7,11 +7,14 @@ public class ModerateV2StreamSession {
     private int streamSendLen = 0;
     private boolean enableAdvancedMode = false;
     private int sendWindowBytes = 0;
+    private int cacheWindowBytes = 0;
     private boolean debug = false;
     private ModerateV2Response defaultOut = null;
     private int  currentSendWindow = LLM_STREAM_SEND_BASE_WINDOW_V2;
+    private String lastContentInfo = "";
     private String lastReplacementContent = "";
-    private String deliveredReplacementContent = "";
+    private String pendingContentTail = "";
+    private String pendingReplacementTail = "";
 
 
     // 获取请求
@@ -49,6 +52,14 @@ public class ModerateV2StreamSession {
 
     public void setSendWindowBytes(int sendWindowBytes) {
         this.sendWindowBytes = sendWindowBytes;
+    }
+
+    public int getCacheWindowBytes() {
+        return cacheWindowBytes;
+    }
+
+    public void setCacheWindowBytes(int cacheWindowBytes) {
+        this.cacheWindowBytes = cacheWindowBytes;
     }
 
     public boolean isDebug() {
@@ -113,6 +124,14 @@ public class ModerateV2StreamSession {
         return str == null || str.length() == 0;
     }
 
+    public String getLastContentInfo() {
+        return lastContentInfo;
+    }
+
+    public void setLastContentInfo(String lastContentInfo) {
+        this.lastContentInfo = lastContentInfo;
+    }
+
     public String getLastReplacementContent() {
         return lastReplacementContent;
     }
@@ -121,12 +140,20 @@ public class ModerateV2StreamSession {
         this.lastReplacementContent = lastReplacementContent;
     }
 
-    public String getDeliveredReplacementContent() {
-        return deliveredReplacementContent;
+    public String getPendingContentTail() {
+        return pendingContentTail;
     }
 
-    public void setDeliveredReplacementContent(String deliveredReplacementContent) {
-        this.deliveredReplacementContent = deliveredReplacementContent;
+    public void setPendingContentTail(String pendingContentTail) {
+        this.pendingContentTail = pendingContentTail;
+    }
+
+    public String getPendingReplacementTail() {
+        return pendingReplacementTail;
+    }
+
+    public void setPendingReplacementTail(String pendingReplacementTail) {
+        this.pendingReplacementTail = pendingReplacementTail;
     }
 
     public boolean isAdvancedModeEnabled() {
@@ -139,6 +166,10 @@ public class ModerateV2StreamSession {
 
     public boolean useIncrementalReturn() {
         return isAdvancedModeEnabled();
+    }
+
+    public boolean useResponseCache() {
+        return isAdvancedModeEnabled() && cacheWindowBytes > 0;
     }
 
     public boolean useNilOnNotSend() {
