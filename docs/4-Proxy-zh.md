@@ -56,7 +56,13 @@ public class SampleCode {
 | `setCaFile(String)` | 校验 STS 服务端证书的 PEM CA 文件。为空且 `insecureSkipVerify=false` 时恢复原传输 TLS 设置，原设置可能是自定义配置；仅原设置未定制时才使用 JVM 默认信任库。 |
 | `setInsecureSkipVerify(boolean)` | 默认 `false`；`true` 关闭证书链及主机名校验，优先于 CAFile。仅限联调，生产环境禁止启用。 |
 
-Provider 显式代理优先于绑定客户端显式设置的 `httpProxy` 或 `httpsProxy`，fallback 按 **STS URL** 的协议选择，不使用业务 API 协议。均未指定时，OIDC/SAML 保留 URLConnection 代理选择，包括 JVM `http.proxyHost` / `http.proxyPort` 和 `https.proxyHost` / `https.proxyPort` 系统属性，不解析 `HTTP_PROXY` / `HTTPS_PROXY` 及其小写环境变量。AssumeRole 保留原 ApiClient 的代理选择，包括其支持的代理环境变量。不会将环境变量写入 Provider 配置。
+Provider 显式代理优先于绑定客户端显式设置的 `httpProxy` 或 `httpsProxy`，fallback 按 **STS URL** 的协议选择，不使用业务 API 协议。均未指定时，OIDC/SAML 使用 JVM 默认 `ProxySelector`，包括 JVM `http.proxyHost` / `http.proxyPort` 和 `https.proxyHost` / `https.proxyPort` 系统属性，不解析 `HTTP_PROXY` / `HTTPS_PROXY` 及其小写环境变量。AssumeRole 保留原 ApiClient 的代理选择，包括其支持的代理环境变量。不会将环境变量写入 Provider 配置。
+
+HTTP STS 使用 OkHttp 的绝对 URI 代理请求行，`:80` 等默认端口会规范化省略，目标地址不变。HTTP 代理请求保留 Basic 认证头；HTTPS 通过 CONNECT 认证，不将该头转发给源站。
+
+HTTP STS 的代理 URL 未提供凭据时，实际 HTTP 代理返回的 Basic 407 可通过 JVM `Authenticator` 协商。沿用 JVM 传输设置的分支中，STS 源站返回的 Basic 401 也可使用它。代理凭据仅随经对应代理发送的请求传递。
+
+OIDC/SAML 通过 HTTPS 请求且未显式设置代理时，TLS 协商使用 SSL socket factory 已启用的协议和密码套件。设置 JVM 属性 `https.protocols` 或 `https.cipherSuites` 可进一步限制选择，不会关闭证书或主机名校验。
 
 对通过 `CredentialProvider` 直接传入的上述三个精确内置类型，`ApiClient` 在首次访问凭证时创建配置快照，每个客户端拥有独立凭证缓存和刷新锁，不向源 Provider 回写 fallback。请在首次访问前配置源 Provider。
 

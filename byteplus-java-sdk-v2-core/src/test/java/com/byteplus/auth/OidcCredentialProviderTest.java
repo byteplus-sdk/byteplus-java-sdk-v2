@@ -89,7 +89,7 @@ public class OidcCredentialProviderTest {
             List<LocalHttpTestServer.RecordedRequest> requests = proxy.getRequests();
             assertEquals(1, requests.size());
             // Proxied HTTP request uses absolute-form request line.
-            assertTrue(requests.get(0).requestLine.startsWith("POST http://sts.invalid.example:80/?Action=AssumeRoleWithOIDC"));
+            assertTrue(requests.get(0).requestLine.startsWith("POST http://sts.invalid.example/?Action=AssumeRoleWithOIDC"));
         }
     }
 
