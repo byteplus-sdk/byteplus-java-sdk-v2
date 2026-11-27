@@ -10,6 +10,12 @@
     <artifactId>byteplus-java-sdk-v2-llmshield</artifactId>
     <name>byteplus-java-sdk-v2-llmshield</name>
     <description>The Java SDK for Volcengine llmshield</description>
+    <url>https://github.com/byteplus-sdk/byteplus-java-sdk-v2</url>
+    <scm>
+        <url>scm:git:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</url>
+        <connection>scm:git:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</connection>
+        <developerConnection>scm:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</developerConnection>
+    </scm>
     <properties>
         <maven.compiler.source>1.8</maven.compiler.source>
         <maven.compiler.target>1.8</maven.compiler.target>

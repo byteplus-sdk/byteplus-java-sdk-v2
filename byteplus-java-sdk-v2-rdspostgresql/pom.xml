@@ -10,6 +10,12 @@
     <artifactId>byteplus-java-sdk-v2-rdspostgresql</artifactId>
     <name>byteplus-java-sdk-v2-rdspostgresql</name>
     <description>The Java SDK for byteplus rdspostgresql</description>
+    <url>https://github.com/byteplus-sdk/byteplus-java-sdk-v2</url>
+    <scm>
+        <url>scm:git:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</url>
+        <connection>scm:git:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</connection>
+        <developerConnection>scm:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</developerConnection>
+    </scm>
     <dependencies>
         <dependency>
             <groupId>com.byteplus</groupId>
