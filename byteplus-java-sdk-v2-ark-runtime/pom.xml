@@ -24,9 +24,9 @@
     <description>The Java SDK for byteplus ark-runtime</description>
     <url>https://github.com/byteplus-sdk/byteplus-java-sdk-v2</url>
     <scm>
-        <url>scm:git:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</url>
+        <url>https://github.com/byteplus-sdk/byteplus-java-sdk-v2</url>
         <connection>scm:git:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</connection>
-        <developerConnection>scm:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</developerConnection>
+        <developerConnection>scm:git:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</developerConnection>
     </scm>
     <properties>
         <jackson.version>2.12.7.1</jackson.version>
