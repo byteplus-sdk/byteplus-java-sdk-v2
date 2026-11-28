@@ -6,8 +6,8 @@
     <packaging>pom</packaging>
     <version>0.1.82</version>
     <name>byteplus-java-sdk-v2</name>
-    <url>https://open.byteplusapi.com</url>
-    <description>The Java SDK For byteplus</description>
+    <url>https://github.com/byteplus-sdk/byteplus-java-sdk-v2</url>
+    <description>BytePlus unified Java SDK v2 covering current cloud services. New projects should use byteplus-java-sdk-v2-* modules; the legacy com.byteplus:byteplus-sdk-java remains supported for existing integrations.</description>
     <licenses>
         <license>
             <name>The Apache Software License, Version 2.0</name>
@@ -16,9 +16,9 @@
         </license>
     </licenses>
     <scm>
-        <url>scm:git:https://github.com/byteplus-sdk/byteplus-java-sdk.git</url>
-        <connection>scm:git:https://github.com/byteplus-sdk/byteplus-java-sdk.git</connection>
-        <developerConnection>scm:https://github.com/byteplus-sdk/byteplus-java-sdk.git</developerConnection>
+        <url>https://github.com/byteplus-sdk/byteplus-java-sdk-v2</url>
+        <connection>scm:git:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</connection>
+        <developerConnection>scm:git:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</developerConnection>
     </scm>
     <developers>
         <developer>

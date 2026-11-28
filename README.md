@@ -1,5 +1,10 @@
 # BytePlus SDK for Java
 
+> BytePlus unified Java SDK v2 (`byteplus-java-sdk-v2`, split into per-service `byteplus-java-sdk-v2-*` submodules), generated from OpenAPI. **New Java projects should use these modules.** The legacy `com.byteplus:byteplus-sdk-java` remains supported for existing integrations.
+>
+> - Install: add `com.byteplus:byteplus-java-sdk-v2-<service>` dependencies in `pom.xml` as needed, see below
+> - Official docs: [SDK Integration Guide (English)](./docs/0-Overview.md) | [中文](./docs/0-Overview-zh.md)
+
 ## Table of Contents
 
 * Requirements
