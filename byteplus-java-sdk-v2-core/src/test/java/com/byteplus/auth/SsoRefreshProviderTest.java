@@ -19,8 +19,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Manual regression test for SSO refresh behavior.
  *
- * <p>The SDK owns only an in-memory snapshot of the SSO token cache. The cache
- * file is written by {@code bp sso login}; SDK refresh must not rewrite it.
+ * <p>By default the SDK refreshes the SSO token in memory only. The cache file
+ * is written by {@code bp sso login}; default SDK refresh must not rewrite it.
  */
 public class SsoRefreshProviderTest {
 
@@ -36,31 +36,21 @@ public class SsoRefreshProviderTest {
         Path dir = Files.createTempDirectory("byteplus-sso-refresh-test");
         Path tokenPath = dir.resolve("sso-cache.json");
         String originalJson = "{"
-                + "\"startUrl\":\"https://signin.byteplus.com/sso/start\","
-                + "\"sessionName\":\"default\","
+                + "\"start_url\":\"https://signin.byteplus.com/sso/start\","
+                + "\"session_name\":\"default\","
                 + "\"region\":\"ap-southeast-1\","
-                + "\"clientId\":\"client-id\","
-                + "\"clientSecret\":\"client-secret\","
-                + "\"clientSecretExpiresAt\":" + Instant.now().plusSeconds(3600).getEpochSecond() + ","
-                + "\"accessToken\":\"old-access\","
-                + "\"refreshToken\":\"old-refresh\","
-                + "\"expiresAt\":\"" + Instant.now().minusSeconds(60).toString() + "\""
+                + "\"client_id\":\"client-id\","
+                + "\"client_secret\":\"client-secret\","
+                + "\"client_secret_expires_at\":" + Instant.now().plusSeconds(3600).getEpochSecond() + ","
+                + "\"access_token\":\"old-access\","
+                + "\"refresh_token\":\"old-refresh\","
+                + "\"expires_at\":\"" + Instant.now().minusSeconds(60).toString() + "\""
                 + "}";
         Files.write(tokenPath, originalJson.getBytes(StandardCharsets.UTF_8));
 
-        SsoTokenCache tokenCache = new SsoTokenCache();
-        tokenCache.setStartUrl("https://signin.byteplus.com/sso/start");
-        tokenCache.setSessionName("default");
-        tokenCache.setRegion("ap-southeast-1");
-        tokenCache.setClientId("client-id");
-        tokenCache.setClientSecret("client-secret");
-        tokenCache.setClientSecretExpiresAt(Instant.now().plusSeconds(3600).getEpochSecond());
-        tokenCache.setAccessToken("old-access");
-        tokenCache.setRefreshToken("old-refresh");
-        tokenCache.setExpiresAt(Instant.now().minusSeconds(60).toString());
-
+        // Default (non-persistent) provider: refresh in memory only.
         SsoRefreshProvider provider =
-                new SsoRefreshProvider(tokenCache, "2100000000", "Admin", "ap-southeast-1", tokenPath);
+                new SsoRefreshProvider(tokenPath, "2100000000", "Admin", "ap-southeast-1", false);
         provider.refresh();
         CredentialValue value = provider.retrieve();
 

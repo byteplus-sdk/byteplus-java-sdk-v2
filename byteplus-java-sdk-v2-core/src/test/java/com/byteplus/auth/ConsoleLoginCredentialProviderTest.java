@@ -28,7 +28,7 @@ public class ConsoleLoginCredentialProviderTest {
     public static void main(String[] args) throws Exception {
         testCliConfigAcceptsHyphenatedConsoleLoginMode();
         testRefreshDoesNotRewriteCache();
-        testInvalidGrantReloadsDiskCache();
+        testInvalidGrantReportsLoginHintThenNextRefreshUsesDiskToken();
         System.out.println("All ConsoleLoginRefreshProvider tests passed.");
     }
 
@@ -123,7 +123,7 @@ public class ConsoleLoginCredentialProviderTest {
         }
     }
 
-    static void testInvalidGrantReloadsDiskCache() throws Exception {
+    static void testInvalidGrantReportsLoginHintThenNextRefreshUsesDiskToken() throws Exception {
         Path dir = Files.createTempDirectory("byteplus-console-login-invalid-grant-test");
         Path cacheDir = dir.resolve("login").resolve("cache");
         Files.createDirectories(cacheDir);
@@ -166,6 +166,16 @@ public class ConsoleLoginCredentialProviderTest {
 
             ConsoleLoginRefreshProvider provider =
                     new ConsoleLoginRefreshProvider(loginSession, cacheDir);
+            // invalid_grant is reported with a 'bp login' hint; the next refresh
+            // re-reads the cache from disk and uses the refresh token written there.
+            try {
+                provider.refresh();
+                throw new RuntimeException("expected invalid_grant error");
+            } catch (ApiException e) {
+                if (e.getMessage() == null || !e.getMessage().contains("bp login")) {
+                    throw new RuntimeException("Unexpected error message: " + e.getMessage());
+                }
+            }
             provider.refresh();
             CredentialValue value = provider.retrieve();
 
@@ -181,7 +191,7 @@ public class ConsoleLoginCredentialProviderTest {
                     || disk.contains("rotated-refresh")) {
                 throw new RuntimeException("SDK rewrote console-login cache unexpectedly: " + disk);
             }
-            System.out.println("PASS: testInvalidGrantReloadsDiskCache");
+            System.out.println("PASS: testInvalidGrantReportsLoginHintThenNextRefreshUsesDiskToken");
         } finally {
             server.stop(0);
         }
