@@ -6,6 +6,10 @@ import com.squareup.okhttp.Response;
 import java.lang.reflect.Type;
 
 public class ResponseInterceptorContext {
+    private com.byteplus.ResponseDetails responseDetails;
+
+    public com.byteplus.ResponseDetails getResponseDetails() { return responseDetails; }
+    public void setResponseDetails(com.byteplus.ResponseDetails details) { this.responseDetails = details; }
 
     private Type returnType;
 

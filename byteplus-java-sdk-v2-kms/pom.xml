@@ -3,13 +3,19 @@
     <parent>
         <artifactId>byteplus-java-sdk-v2</artifactId>
         <groupId>com.byteplus</groupId>
-        <version>0.1.82</version>
+        <version>0.1.83</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
     <modelVersion>4.0.0</modelVersion>
     <artifactId>byteplus-java-sdk-v2-kms</artifactId>
     <name>byteplus-java-sdk-v2-kms</name>
     <description>The Java SDK for byteplus kms</description>
+    <url>https://github.com/byteplus-sdk/byteplus-java-sdk-v2</url>
+    <scm>
+        <url>https://github.com/byteplus-sdk/byteplus-java-sdk-v2</url>
+        <connection>scm:git:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</connection>
+        <developerConnection>scm:git:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</developerConnection>
+    </scm>
     <dependencies>
         <dependency>
             <groupId>com.byteplus</groupId>

@@ -10,8 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.security.MessageDigest;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * Provider that resolves credentials from the Byteplus CLI {@code config.json}.
@@ -37,7 +37,41 @@ public class CLIConfigCredentialProvider implements Provider {
 
     private final String profileName;
     private final String configPath;
+    /**
+     * When true, console-login / SSO delegates write refreshed tokens back to
+     * the shared token cache. Only set by {@link #createPersistent} and
+     * {@link #refreshCliCredentials}.
+     */
+    private final boolean persist;
     private Provider delegate;
+    private volatile Exception lastPersistError;
+    private boolean simpleError;
+    private boolean simpleErrorConfigured;
+
+    void setSimpleError(boolean enabled) {
+        this.simpleError = enabled;
+        this.simpleErrorConfigured = true;
+        applySimpleError(delegate);
+    }
+
+    private void applySimpleError(Provider provider) {
+        if (!simpleErrorConfigured || provider == null) {
+            return;
+        }
+        if (provider.getClass() == StsAssumeRoleProvider.class) {
+            ((StsAssumeRoleProvider) provider).setSimpleError(simpleError);
+        } else if (provider.getClass() == OidcCredentialProvider.class) {
+            ((OidcCredentialProvider) provider).setSimpleError(simpleError);
+        } else if (provider.getClass() == SamlCredentialProvider.class) {
+            ((SamlCredentialProvider) provider).setSimpleError(simpleError);
+        }
+    }
+
+    boolean usesStsCredentials() {
+        return delegate != null && (delegate.getClass() == StsAssumeRoleProvider.class
+                || delegate.getClass() == OidcCredentialProvider.class
+                || delegate.getClass() == SamlCredentialProvider.class);
+    }
 
     public CLIConfigCredentialProvider() {
         this(null, null);
@@ -48,8 +82,76 @@ public class CLIConfigCredentialProvider implements Provider {
     }
 
     public CLIConfigCredentialProvider(String profileName, String configPath) {
+        this(profileName, configPath, false);
+    }
+
+    private CLIConfigCredentialProvider(String profileName, String configPath, boolean persist) {
         this.profileName = profileName;
         this.configPath = configPath;
+        this.persist = persist;
+    }
+
+    /**
+     * Returns a provider that behaves like
+     * {@link #CLIConfigCredentialProvider(String, String)} but writes refreshed
+     * console-login / SSO tokens back to the token cache following the shared
+     * cache protocol ({@link CLITokenCacheStore}). Suited for callers that
+     * reuse one credential object for a long time: the first resolution and
+     * every later renewal are written back, so the {@code bp} CLI and other
+     * processes reuse the token. Write-back failures are reported by
+     * {@link #getLastPersistError()}.
+     *
+     * <p>The default constructors only refresh in memory and never write files.
+     *
+     * @param profileName profile name, same resolution as the constructor
+     * @param configPath  config file path, same resolution as the constructor
+     */
+    public static CLIConfigCredentialProvider createPersistent(String profileName, String configPath) {
+        return new CLIConfigCredentialProvider(profileName, configPath, true);
+    }
+
+    /**
+     * Resolves the CLI profile once. For console-login and SSO profiles an
+     * expired access token is refreshed with the cached refresh_token and
+     * written back to the token cache following the shared cache protocol, so
+     * {@code bp} and other processes reuse it. Other modes do not involve a
+     * token cache and simply return credentials ({@code isRefreshed()} is false).
+     *
+     * @param profileName profile name, same resolution as the constructor
+     * @param configPath  config file path, same resolution as the constructor
+     * @throws ApiException if credentials cannot be resolved
+     */
+    public static CLIRefreshResult refreshCliCredentials(String profileName, String configPath)
+            throws ApiException {
+        CLIConfigCredentialProvider p = createPersistent(profileName, configPath);
+        Provider d = p.loadFromConfig();
+        CredentialValue value = d.retrieve();
+        CLITokenCacheStore.RefreshOutcome o = outcomeOf(d);
+        if (o == null) {
+            return new CLIRefreshResult(value, false, false, null);
+        }
+        return new CLIRefreshResult(value, o.refreshed, o.persisted, o.persistError);
+    }
+
+    /**
+     * Returns the reason the latest renewal could not write the refreshed token
+     * back to the token cache; null when it succeeded, nothing was written
+     * (another process was writing back, the cache was deleted or already
+     * updated), the provider is not persistent, or the mode is not
+     * console-login / SSO.
+     */
+    public Exception getLastPersistError() {
+        return lastPersistError;
+    }
+
+    private static CLITokenCacheStore.RefreshOutcome outcomeOf(Provider d) {
+        if (d instanceof ConsoleLoginRefreshProvider) {
+            return ((ConsoleLoginRefreshProvider) d).lastOutcome();
+        }
+        if (d instanceof SsoRefreshProvider) {
+            return ((SsoRefreshProvider) d).lastOutcome();
+        }
+        return null;
     }
 
     /**
@@ -98,7 +200,10 @@ public class CLIConfigCredentialProvider implements Provider {
 
     @Override
     public void refresh() throws ApiException {
-        this.delegate = loadFromConfig();
+        Provider d = loadFromConfig();
+        CLITokenCacheStore.RefreshOutcome o = outcomeOf(d);
+        this.lastPersistError = o == null ? null : o.persistError;
+        this.delegate = d;
     }
 
     @Override
@@ -168,7 +273,11 @@ public class CLIConfigCredentialProvider implements Provider {
                 return new StaticCredentialProvider(
                         new CredentialValue(ak, sk, sessionToken, PROVIDER_NAME), 0);
             }
-            case "ramrolearn": {
+            // "iamrole" is the canonical mode for STS AssumeRole profiles.
+            // "ramrolearn" is the legacy name, still accepted as a
+            // compatibility alias with identical behavior.
+            case "ramrolearn":
+            case "iamrole": {
                 String ak = getStringValue(profileData, "access-key");
                 String sk = getStringValue(profileData, "secret-key");
                 String sourceSessionToken = getStringValue(profileData, "session-token");
@@ -176,15 +285,16 @@ public class CLIConfigCredentialProvider implements Provider {
                 String accountId = getStringValue(profileData, "account-id");
 
                 if (isNullOrEmpty(ak) || isNullOrEmpty(sk)) {
-                    throw new ApiException(PROVIDER_NAME + ": access-key and secret-key are required for RamRoleArn mode in profile '" + profile + "'");
+                    throw new ApiException(PROVIDER_NAME + ": access-key and secret-key are required for iamrole mode in profile '" + profile + "'");
                 }
                 if (isNullOrEmpty(roleName) || isNullOrEmpty(accountId)) {
-                    throw new ApiException(PROVIDER_NAME + ": role-name and account-id are required for RamRoleArn mode in profile '" + profile + "'");
+                    throw new ApiException(PROVIDER_NAME + ": role-name and account-id are required for iamrole mode in profile '" + profile + "'");
                 }
 
-                Provider d = new StsAssumeRoleProvider(ak, sk,
+                Provider d = newStsAssumeRoleProvider(ak, sk,
                         sourceSessionToken == null ? "" : sourceSessionToken,
                         roleName, accountId);
+                applySimpleError(d);
                 d.refresh();
                 return d;
             }
@@ -197,6 +307,7 @@ public class CLIConfigCredentialProvider implements Provider {
                 }
 
                 Provider d = new OidcCredentialProvider(roleTrn, null, oidcTokenFile, null, null);
+                applySimpleError(d);
                 d.refresh();
                 return d;
             }
@@ -219,6 +330,16 @@ public class CLIConfigCredentialProvider implements Provider {
     }
 
     /**
+     * Creates the STS AssumeRole delegate for {@code iamrole} profiles.
+     * Package-private so unit tests can substitute a provider that does not
+     * call STS.
+     */
+    StsAssumeRoleProvider newStsAssumeRoleProvider(String accessKey, String secretKey, String sessionToken,
+                                                   String roleName, String accountId) {
+        return new StsAssumeRoleProvider(accessKey, secretKey, sessionToken, roleName, accountId);
+    }
+
+    /**
      * Load a console-login refresh provider from the given profile.
      *
      * <p>Reads the {@code login-session} field from the profile, then delegates
@@ -238,11 +359,15 @@ public class CLIConfigCredentialProvider implements Provider {
                 ? Paths.get(envCacheDir).toAbsolutePath().normalize()
                 : (configDir != null ? configDir.resolve("login").resolve("cache") : null);
 
-        Provider d = new ConsoleLoginRefreshProvider(loginSession, cacheDir);
+        Provider d = new ConsoleLoginRefreshProvider(loginSession, cacheDir, persist);
         d.refresh();
         return d;
     }
 
+    /**
+     * Load an SSO refresh provider. {@link SsoRefreshProvider} reads the token
+     * cache written by {@code bp sso login} on every refresh.
+     */
     @SuppressWarnings("unchecked")
     private Provider loadSsoProvider(Map<String, Object> profileData, String profile,
                                      Map<String, Object> configMap) throws ApiException {
@@ -272,38 +397,13 @@ public class CLIConfigCredentialProvider implements Provider {
             region = "ap-southeast-1";
         }
 
-        String cacheFileName = computeTokenCacheFileName(startUrl, sessionName);
         Path configDir = resolveConfigPath().getParent();
-        Path tokenCachePath = configDir.resolve("sso").resolve("cache").resolve(cacheFileName);
+        Path tokenCachePath = CLITokenCacheStore.ssoTokenCachePath(
+                configDir.resolve("sso").resolve("cache"), startUrl, sessionName);
 
         if (!Files.exists(tokenCachePath)) {
             throw new ApiException(PROVIDER_NAME + ": SSO token cache file not found: " + tokenCachePath
                     + ", please run 'bp sso login'");
-        }
-
-        String tokenContent;
-        try {
-            tokenContent = new String(Files.readAllBytes(tokenCachePath), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new ApiException(PROVIDER_NAME + ": failed to read SSO token cache: " + tokenCachePath
-                    + " - please run 'bp sso login'. Cause: " + e.getMessage());
-        }
-
-        Gson gson = new Gson();
-        SsoTokenCache tokenCache;
-        try {
-            tokenCache = gson.fromJson(tokenContent, SsoTokenCache.class);
-        } catch (Exception e) {
-            throw new ApiException(PROVIDER_NAME + ": failed to parse SSO token cache"
-                    + " - please run 'bp sso login'. Cause: " + e.getMessage());
-        }
-        if (tokenCache == null) {
-            throw new ApiException(PROVIDER_NAME + ": SSO token cache file is empty, please run 'bp sso login'");
-        }
-
-        String accessToken = tokenCache.getAccessToken();
-        if (isNullOrEmpty(accessToken)) {
-            throw new ApiException(PROVIDER_NAME + ": SSO token cache missing access_token, please run 'bp sso login'");
         }
 
         String accountId = getStringValue(profileData, "account-id");
@@ -315,61 +415,25 @@ public class CLIConfigCredentialProvider implements Provider {
             throw new ApiException(PROVIDER_NAME + ": role-name not found in SSO profile '" + profile + "'");
         }
 
-        Provider d = new SsoRefreshProvider(tokenCache, accountId, roleName, region, tokenCachePath);
+        Provider d = new SsoRefreshProvider(tokenCachePath, accountId, roleName, region, persist);
         d.refresh();
         return d;
     }
 
-    private static String computeTokenCacheFileName(String startUrl, String sessionName) throws ApiException {
-        try {
-            // Match Go implementation: JSON {"start_url":"...","session_name":"..."}
-            String json = "{\"start_url\":\"" + escapeJsonString(startUrl)
-                    + "\",\"session_name\":\"" + escapeJsonString(sessionName) + "\"}";
-            MessageDigest sha1 = MessageDigest.getInstance("SHA-1");
-            byte[] hash = sha1.digest(json.getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder();
-            for (byte b : hash) {
-                hex.append(String.format("%02x", b));
-            }
-            return hex.toString() + ".json";
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new ApiException("CLIConfigCredentialProvider: SHA-1 algorithm not available");
-        }
-    }
-
-    // Escape a string to match Go encoding/json.Marshal default output
-    private static String escapeJsonString(String s) {
-        if (s == null) return "";
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            switch (c) {
-                case '"':  sb.append("\\\""); break;
-                case '\\': sb.append("\\\\"); break;
-                case '\n': sb.append("\\n");  break;
-                case '\r': sb.append("\\r");  break;
-                case '\t': sb.append("\\t");  break;
-                case '<':  sb.append("\\u003c"); break;
-                case '>':  sb.append("\\u003e"); break;
-                case '&':  sb.append("\\u0026"); break;
-                case '\u2028': sb.append("\\u2028"); break;
-                case '\u2029': sb.append("\\u2029"); break;
-                default:
-                    if (c < 0x20) {
-                        sb.append(String.format("\\u%04x", (int) c));
-                    } else {
-                        sb.append(c);
-                    }
-            }
-        }
-        return sb.toString();
-    }
-
     private Path resolveConfigPath() {
+        return resolveConfigPath(configPath, System::getenv);
+    }
+
+    /**
+     * Resolves the CLI config file: explicit {@code configPath}, else
+     * {@code BYTEPLUS_CLI_CONFIG_FILE}, else {@code ~/.byteplus/config.json}. Shared with
+     * {@link CLIOrDefaultCredentialProvider} so both read the same file.
+     */
+    static Path resolveConfigPath(String configPath, Function<String, String> getenv) {
         if (!isNullOrEmpty(configPath)) {
             return Paths.get(configPath).toAbsolutePath().normalize();
         }
-        String envPath = System.getenv("BYTEPLUS_CLI_CONFIG_FILE");
+        String envPath = getenv.apply("BYTEPLUS_CLI_CONFIG_FILE");
         if (!isNullOrEmpty(envPath)) {
             return Paths.get(envPath).toAbsolutePath().normalize();
         }

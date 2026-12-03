@@ -62,6 +62,7 @@ setx BYTEPLUS_SESSION_TOKEN yourSessionToken /M
 | `SamlCredentialProvider` | STS AssumeRoleWithSAML | 是 | SAML 联邦身份 |
 | `EnvironmentVariableCredentialProvider` | 从环境变量读取 AK/SK(/Token) | 否 | CI/CD、容器注入 |
 | `CLIConfigCredentialProvider` | 读取 `$HOME/.byteplus/config.json` | 取决于 mode | 复用 CLI 配置和登录态 |
+| `CLIOrDefaultCredentialProvider` | 按 `bp` CLI 规则选择 profile，未选中时使用默认凭证链 | 取决于选择结果 | 需要与 `bp` 一致选择凭证的工具 |
 | `EcsRoleCredentialProvider` | 从 ECS IMDS 获取凭证 | 是 | ECS 实例角色 |
 | `DefaultCredentialProvider` | 默认凭证链包装 | 取决于代理 Provider | 业务代码不写 AK/SK |
 
@@ -80,6 +81,8 @@ setx BYTEPLUS_SESSION_TOKEN yourSessionToken /M
 - CLI 配置：
   - `BYTEPLUS_CLI_CONFIG_FILE`
   - `BYTEPLUS_PROFILE`
+  - `BYTEPLUS_CLI_PROFILE`（`BYTEPLUS_PROFILE` 的后备，仅 `CLIOrDefaultCredentialProvider` 使用）
+  - `BYTEPLUS_DISABLE_DEFAULT_CREDENTIALS`（仅 `CLIOrDefaultCredentialProvider` 使用）
   - `BYTEPLUS_LOGIN_CACHE_DIRECTORY`
 - ECS 元数据：
   - `BYTEPLUS_ECS_METADATA`
@@ -182,7 +185,8 @@ public class SampleCode {
 以下代理/TLS 规则适用于 `StsAssumeRoleProvider`、`OidcCredentialProvider` 和 `SamlCredentialProvider`：
 
 - `proxyUrl` 仅支持 HTTP 正向代理：`http://[user:password@]host:port`，必须显式填写 `1..65535` 范围内的端口。HTTPS STS 可通过 HTTP 代理建立 CONNECT 隧道；不支持 TLS-to-proxy（`https://` 代理 URL）和 SOCKS。
-- Provider 显式代理优先于绑定客户端显式设置的 `httpProxy` / `httpsProxy`，按 **STS URL** 的协议选择，不使用业务 API 协议。两者均未指定时，OIDC/SAML 保留 URLConnection 代理选择，包括 JVM `http.proxyHost` / `http.proxyPort` 和 `https.proxyHost` / `https.proxyPort` 系统属性，不解析 `HTTP_PROXY` / `HTTPS_PROXY` 及其小写环境变量。AssumeRole 保留原 ApiClient 的代理选择，包括其支持的代理环境变量。
+- Provider 显式代理优先于绑定客户端显式设置的 `httpProxy` / `httpsProxy`，按 **STS URL** 的协议选择，不使用业务 API 协议。两者均未指定时，OIDC/SAML 使用 JVM 默认 `ProxySelector`，包括 JVM `http.proxyHost` / `http.proxyPort` 和 `https.proxyHost` / `https.proxyPort` 系统属性，不解析 `HTTP_PROXY` / `HTTPS_PROXY` 及其小写环境变量。AssumeRole 保留原 ApiClient 的代理选择，包括其支持的代理环境变量。
+- OIDC/SAML 表单 POST 使用 OkHttp 并禁用连接重试。服务端收到完整表单后未响应就断开时，`maxRetries=0` 仅尝试一次，`n` 最多允许 `n+1` 次 SDK 尝试。JVM 启用重定向时，同协议的 307 保留 POST 和表单；Basic 认证协商和重定向是在同一次尝试内有上限的 HTTP 后续请求。终态 401/403/407 的错误正文仍可读取。HTTPS 未显式指定代理时使用 JVM 已启用的 TLS 协议和密码套件，未被 Provider 覆盖时使用默认 SSL socket factory，并在标准主机名匹配失败后调用客户默认 hostname verifier。
 - `caFile` 为空且 `insecureSkipVerify=false` 时，撤销 Provider TLS 覆盖并使用原传输 TLS 设置，其中可能包含自定义 factory。仅原设置未定制时才使用 JVM 默认信任库。`insecureSkipVerify=true` 优先于 `caFile`，仅清空 CA 不会恢复证书校验。
 
 **快照迁移说明：** 上述三个精确内置类型通过 `CredentialProvider` 直接传入 `ApiClient` 时，每个客户端在首次访问凭证时创建快照，并拥有独立缓存和刷新锁。修改源对象的角色、源凭证、代理、TLS、到期或重试设置，不再更新已有绑定。修改后需对每个受影响客户端再次调用 `apiClient.setCredentialProvider(credentialProvider)`；仅能通过构造参数设置的字段需新建 Provider。将源 AssumeRole Provider 的到期时间设为 `0` 不会强制已有绑定刷新。独立的客户端缓存可能增加 STS 请求量。自定义 Provider、子类和默认凭证链保持原有行为。
@@ -261,7 +265,7 @@ public class SampleCode {
         oidcProvider.setMaxRetries(3);                  // 重试次数，默认: 3，0 表示不重试
         oidcProvider.setRetryIntervalMs(1000);          // 重试间隔（毫秒），默认: 1000
         // 访问 STS 的代理 / TLS（选填）
-        // oidcProvider.setProxyUrl("http://user:pass@10.0.0.1:8080"); // HTTP 正向代理；留空先按 STS 协议使用客户端 fallback，再由 URLConnection 选择，不解析代理环境变量
+        // oidcProvider.setProxyUrl("http://user:pass@10.0.0.1:8080"); // HTTP 正向代理；留空先按 STS 协议使用客户端 fallback，再由 JVM ProxySelector 选择，不解析代理环境变量
         // oidcProvider.setCaFile("/path/to/ca.pem");                  // PEM CA；为空且 insecureSkipVerify=false 时使用原传输 TLS，可能是自定义配置
         // oidcProvider.setInsecureSkipVerify(false);                  // 传 true 可跳过 STS TLS 证书校验，仅限联调；默认 false，生产禁用
 
@@ -326,7 +330,7 @@ public class SampleCode {
         samlProvider.setMaxRetries(3);                  // 重试次数，默认: 3，0 表示不重试
         samlProvider.setRetryIntervalMs(1000);          // 重试间隔（毫秒），默认: 1000
         // 访问 STS 的代理 / TLS（选填）
-        // samlProvider.setProxyUrl("http://user:pass@10.0.0.1:8080"); // HTTP 正向代理；留空先按 STS 协议使用客户端 fallback，再由 URLConnection 选择，不解析代理环境变量
+        // samlProvider.setProxyUrl("http://user:pass@10.0.0.1:8080"); // HTTP 正向代理；留空先按 STS 协议使用客户端 fallback，再由 JVM ProxySelector 选择，不解析代理环境变量
         // samlProvider.setCaFile("/path/to/ca.pem");                  // PEM CA；为空且 insecureSkipVerify=false 时使用原传输 TLS，可能是自定义配置
         // samlProvider.setInsecureSkipVerify(false);                  // 传 true 可跳过 STS TLS 证书校验，仅限联调；默认 false，生产禁用
 
@@ -374,16 +378,16 @@ public class SampleCode {
 
 - `AK` / 空值
 - `StsToken`
-- `RamRoleArn`（委托给 `StsAssumeRoleProvider`）
+- `iamrole`（委托给 `StsAssumeRoleProvider`）
   - 必填：`access-key`、`secret-key`、`role-name`、`account-id`
   - 可选：`session-token` —— 当源 `access-key` / `secret-key` 本身是 STS 临时凭证（比如 SSO/OIDC 下发的），这个 token 会带到链式 AssumeRole 请求的 `X-Security-Token` header。
 - `OIDC`（委托给 `OidcCredentialProvider`）
 - `EcsRole`（委托给 `EcsRoleCredentialProvider`）
-- `SSO`（从 CLI sso 缓存读取 STS 凭证；SDK 自动在内存中刷新 access token，永不写入缓存文件）
-- `console-login`（从 CLI console-login 缓存读取 STS 凭证；SDK 通过 OAuth `refresh_token` 在内存中自动刷新，永不写入缓存文件）
+- `SSO`（从 CLI sso 缓存读取 STS 凭证；默认只在内存中刷新 access token，不写入缓存文件；主动刷新方式见下文）
+- `console-login`（从 CLI console-login 缓存读取 STS 凭证；默认通过 OAuth `refresh_token` 只在内存中刷新，不写入缓存文件；主动刷新方式见下文）
   - 必填：`login-session`
   - 请先运行 `bp login`，确保 CLI 将 `mode: "console-login"` 和 `login-session` 写入所选 profile。
-  - SDK 会读取 `bp login` 写入的缓存文件：`<cli-config-dir>/login/cache/<sha1(login_session)>.json`。当缓存中的 STS 凭证接近过期时，SDK 会通过 OAuth `refresh_token` grant 自动刷新；刷新结果只更新内存状态，永不写回缓存文件。
+  - SDK 会读取 `bp login` 写入的缓存文件：`<cli-config-dir>/login/cache/<sha1(login_session)>.json`（可用 `BYTEPLUS_LOGIN_CACHE_DIRECTORY` 指定目录）。当缓存中的 STS 凭证接近过期时，SDK 会通过 OAuth `refresh_token` grant 自动刷新；默认刷新结果只保存在内存中。
 
 > mode 不区分大小写。
 
@@ -409,26 +413,118 @@ public class SampleCode {
 
 #### 运行时刷新行为（sso / console-login）
 
-`sso` 与 `console-login` 模式下，SDK 自管理刷新，且**永不写入任何本地文件**：
+`sso` 与 `console-login` 模式下，SDK 提供两种刷新方式：
 
-- **配置响应式刷新**：当 `CLIConfigCredentialProvider` 刷新时，SDK 会重新读取
-  `config.json` 并重建凭证代理，使 profile、mode 或 AK 的变更在下次刷新边界
-  自动生效。在单次过期周期内，代理会在内存中维护 token cache 的快照。
-- **只读磁盘**：`config.json`、`~/.byteplus/sso/cache/*.json` 与
-  `~/.byteplus/login/cache/*.json` 会在刷新时读取；当 OAuth 服务端拒绝内存中的
-  refresh token 时，还会再读一次磁盘执行 `invalid_grant` fallback。SDK 永不写入。
-- **内存刷新**：缓存的 `access_token` 进入到期窗口（60 秒）后，SDK 使用缓存的
-  `refresh_token` 调 OAuth `/token` 端点续期，并只更新内存状态。SSO 随后调用
-  CloudIdentity Portal `GetRoleCredentials`；console-login 则从刷新后的 signin
-  access token 中解析 STS 凭证。
-- **invalid_grant fallback**：当 OAuth 拒绝 refresh token 时，SDK 会重新读取一次
-  cache 文件。若磁盘上的 `refresh_token` 与内存不同（说明 `bp login` /
-  `bp sso login` 在期间更新过），SDK 会用磁盘 refresh token 重试；否则报错并
-  提示用户运行 `bp login`（console-login）或 `bp sso login`（SSO）。
-- **refresh_token 过期**：当内存和磁盘上的 refresh token 都不可用时，SDK 会抛出
-  明确错误，提示用户重新运行 `bp login`（console-login）或 `bp sso login`（SSO）。
-- **并发**：刷新由 `CredentialProvider` 串行化，多个并发调用方会共享同一次
+- **默认（`new CLIConfigCredentialProvider(...)` / 默认凭证链）：只在内存中刷新**。
+  每次需要续期时，SDK 都会重新读取 `config.json` 并重建凭证代理（profile、mode
+  或 AK 的变更在下次刷新边界生效），同时重新读取
+  `~/.byteplus/login/cache/*.json`（console-login）或 `~/.byteplus/sso/cache/*.json`
+  （SSO）；缓存中的 `access_token` 尚未进入到期窗口（60 秒）时直接使用，否则用
+  缓存中的 `refresh_token` 调 OAuth `/token` 续期，结果只保存在内存中，不写任何
+  文件、不创建锁文件。SSO 模式随后调 CloudIdentity Portal `GetRoleCredentials`
+  获取 STS 凭证；console-login 则从 signin access token 中解析 STS 凭证。
+- **主动刷新（`CLIConfigCredentialProvider.refreshCliCredentials`）：刷新并写回缓存**。
+  适用于接入 BytePlus CLI 凭证的命令行工具：在每次命令开始时调用，`access_token`
+  过期时续期并写回缓存，后续进程（包括默认方式）直接复用，不必每次都刷新。返回值
+  `CLIRefreshResult` 包含凭证 `getValue()` 以及 `isRefreshed()`、
+  `isPersisted()`、`getPersistError()`。其他 mode 不涉及 token 缓存，直接返回凭证
+  （`isRefreshed()` 为 `false`）。
+
+主动刷新遵循 `bp` 与各语言 SDK 共用的共享缓存协议（实现见
+[`CLITokenCacheStore.java`](https://github.com/byteplus-sdk/byteplus-java-sdk-v2/blob/main/byteplus-java-sdk-v2-core/src/main/java/com/byteplus/auth/CLITokenCacheStore.java)）：
+
+- 刷新 OAuth token 不加锁；写回时持有 `<缓存文件>.lock`（以 create-new 方式原子
+  创建）。锁已存在时跳过写回；锁文件超过 10 秒（按修改时间）视为残留，删除后
+  再试一次。持锁后重读缓存。最终 rename 前再次确认锁仍属于自己、缓存与持锁时重读的
+  内容逐字节一致；期间若执行了 `bp login` / `bp logout`，则跳过写回（凭证照常返回）。
+  这只能缩小、不能完全消除与 login/logout 并发时的窗口：极端时序下，logout 后缓存
+  可能被写回一次，或一次新的 login 被覆盖；重新执行 `bp logout` / `bp login` 即可。
+- 缓存已被删除（`bp logout` / `bp sso logout`）则不重建；缓存已被其他进程更新
+  则放弃写回。这两种情况下 `isPersisted()` 为 `false`，`getPersistError()` 为 `null`。
+- 写回以磁盘上的最新内容为基底，只覆盖本次更新的字段（console-login：
+  `access_token`、`issued_at`、`expires_in`，以及服务端返回非空时的
+  `refresh_token` / `token_type` / `id_token` / `scope`；SSO：`access_token`、
+  `expires_at`，以及非空时的 `refresh_token`），保留其他字段（包括未知字段与
+  大整数），通过同目录临时文件 + 原子 rename 替换，文件权限 0600。
+- 目录不可写、磁盘已满等写回失败时，`getPersistError()` 给出原因；返回的凭证
+  仍然可用，缓存文件保持原样，下一个进程会重新刷新。其他进程正在写回时静默跳过。
+- 写回是整文件原子替换，多个进程并发写入时文件始终完整，最后一次替换生效。
+- `bp login` / `bp logout` 优先级最高：先删除锁文件，再写入或删除缓存。CLI 可使用
+  `CLITokenCacheStore.saveTokenCacheFile` / `removeTokenCacheFile` 实现该行为。
+- 需要长期复用同一凭证对象（如长时间运行的进程）时，可使用
+  `CLIConfigCredentialProvider.createPersistent(profileName, configPath)`，首次获取与
+  后续到期续期都会写回缓存；最近一次写回失败的原因见 `getLastPersistError()`。
+- SDK 不写 `config.json`；SSO 的角色 STS 只保存在内存中。
+
+两种方式的共同行为：
+
+- **登出**：缓存被删除后，SDK 不会再用内存中的 `refresh_token` 续期，并报错提示
+  重新登录；已经取得的 STS 在到期前仍可使用。
+- **refresh_token 失效**：服务端拒绝 `refresh_token` 时，SDK 报错并提示重跑
+  `bp login`（console-login）或 `bp sso login`（SSO）。由于每次续期都会重新读取
+  磁盘缓存，重新登录后下一次续期即使用新的 token。
+- **并发**：进程内刷新由 `CredentialProvider` 串行化，多个并发调用方会共享同一次
   in-flight refresh。
+
+```java
+import com.byteplus.auth.CLIRefreshResult;
+import com.byteplus.auth.CLIConfigCredentialProvider;
+
+// null：默认配置文件；profile 依次取 BYTEPLUS_PROFILE > current > "default"
+CLIRefreshResult result = CLIConfigCredentialProvider.refreshCliCredentials(null, null);
+if (result.getPersistError() != null) {
+    // 凭证可用，只是未能写回缓存
+}
+System.out.println(result.getValue().getAk());
+```
+
+### CLI 优先、默认凭证链兜底的 Provider
+
+`CLIOrDefaultCredentialProvider` 按 `bp` CLI 调用 API 时的规则选择凭证：选中了
+CLI profile 时使用该 profile，否则使用默认凭证链。适用于需要与 `bp` 保持一致
+凭证选择行为的工具。
+
+选择在构造时一次性完成：
+
+1. 配置文件：构造参数 `configPath` > `BYTEPLUS_CLI_CONFIG_FILE` >
+   `$HOME/.byteplus/config.json`（与 `CLIConfigCredentialProvider` 相同）。文件不存在
+   视为没有配置；文件无法读取、不是合法 JSON，或 `current` / `profiles` 的 JSON
+   类型不正确时，同样视为没有配置（CLI 也会忽略无法解析的配置文件）。
+2. 显式 `profileName`（去除首尾空白后非空）：该 profile 必须存在于配置文件中，
+   否则构造时抛出 `ApiException`，消息为 `profile '<name>' not found in config file.`；
+   来源为 `explicit`。
+3. 否则 profile 名依次取配置文件的 `current`、`BYTEPLUS_PROFILE`、`BYTEPLUS_CLI_PROFILE`
+   （`current` 优先于环境变量）。该 profile 存在时使用它（来源为 `current`、
+   `env:BYTEPLUS_PROFILE` 或 `env:BYTEPLUS_CLI_PROFILE`）；不存在时使用默认凭证链，不报错。
+4. 选中的 profile 由 `CLIConfigCredentialProvider` 解析，并显式传入 profile 名，
+   因此 `BYTEPLUS_ACCESS_KEY` / `BYTEPLUS_SECRET_KEY` 等环境变量凭证不会覆盖它。
+5. 未选中 profile 时：`BYTEPLUS_DISABLE_DEFAULT_CREDENTIALS` 恰好为 `true` 则构造时
+   抛出 `ApiException`；否则使用 `DefaultCredentialProvider`（来源为
+   `default-chain`），其中的 `CLIConfigCredentialProvider` 一步仍按上文的 profile
+   优先级解析。
+
+可通过 `getProfileName()`（使用默认凭证链时为 `null`）、`getSource()` 和
+`usesDefaultChain()` 查看选择结果。刷新只在内存中进行，不写任何文件；如需将
+sso / console-login 刷新后的 token 写回缓存，请使用
+`CLIConfigCredentialProvider.refreshCliCredentials`。
+
+```java
+import com.byteplus.ApiClient;
+import com.byteplus.auth.CLIOrDefaultCredentialProvider;
+import com.byteplus.auth.CredentialProvider;
+
+public class SampleCode {
+    public static void main(String[] args) throws Exception {
+        // null：不指定 profile；null：使用默认配置文件
+        CLIOrDefaultCredentialProvider provider = new CLIOrDefaultCredentialProvider(null, null);
+        System.out.println(provider.getSource() + " " + provider.getProfileName());
+
+        ApiClient apiClient = new ApiClient()
+            .setCredentialProvider(new CredentialProvider(provider))
+            .setRegion("ap-singapore-1");
+    }
+}
+```
 
 ### ECS Role 凭证 Provider
 
@@ -460,6 +556,18 @@ public class SampleCode {
     }
 }
 ```
+
+### STS 校验与完整诊断
+
+AssumeRole、OIDC、SAML 要求 `Result.Credentials` 内的 `AccessKeyId`、`SecretAccessKey`、`SessionToken` 都是非空字符串。OIDC/SAML 还要求非空字符串 `Expiration`，并成功解析为 instant 或带时区偏移的时间。全部校验成功后才更新凭证与过期时间，失败保留已有缓存；AssumeRole 继续按既有 DurationSeconds 计算缓存到期时间。
+
+STS 的 HTTP 错误、HTTP 200 业务错误、空 / null / 非标准响应、JSON 失败和不合法凭证统一通过 `ApiException` 与 `ErrorUtils.PrintError` 提供实际状态、服务错误码或明确分类、RequestId、响应头、原始字节及存在的底层原因。OIDC token 文件读取失败保留文件异常，尚无 STS 响应。默认凭证链把各 provider 的失败保存为 suppressed，打印时可以展开全部尝试。
+
+`ApiClient.setSimpleError(true)` 启用 `code: message` 显示，也传给绑定的内置 STS provider、默认链 OIDC，以及直接使用或通过默认链使用的 CLI `iamrole` / `oidc` 模式。CLI 在委托首次请求 STS 前应用显式配置，开关切换时同步更新当前内置 STS 委托，刷新重建委托后仍保留配置；设为 `false` 恢复原有显示。各内置 STS provider 可单独 `setSimpleError(boolean)`，客户端显式配置优先。此显示配置不改变传输 / 代理选择或缓存身份。服务端凭证过期且允许重试时，下次签名前强制刷新 SDK 自有 STS 缓存。客户 `Provider` 无需增加方法，也不会被强制失效。参见[重试](6-Retry-zh.md)和[异常处理](7-ErrorHandling-zh.md)。
+
+STS 读取会将实收字节数与已知且未经正文变换的长度比较。读取不完整分类为 `ReadError`，保留实收正文并标记 `body_complete=false`，禁止发布凭证。静默提前 EOF 的底层原因为 `EOFException`；传输自身报错时保留原始读取原因。直连与代理表单请求均执行此校验；未知长度或分块响应保留流完成语义。
+
+四种凭证过期码仅在本次签名使用可刷新的内置 STS 缓存时默认触发业务调用重试。静态 / 环境变量 / CLI AK 凭证以及 STS 交换不因源凭证过期码本身重复发送，独立瞬时错误仍可重试。OIDC/SAML 表单使用缓冲请求输出，使完整的 401/403/407 错误正文可读取，同时继续校验响应长度以识别真实截断。
 
 ### 默认凭证 Provider
 

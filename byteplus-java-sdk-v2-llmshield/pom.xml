@@ -4,12 +4,18 @@
     <parent>
         <groupId>com.byteplus</groupId>
         <artifactId>byteplus-java-sdk-v2</artifactId>
-        <version>0.1.82</version>
+        <version>0.1.83</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
     <artifactId>byteplus-java-sdk-v2-llmshield</artifactId>
     <name>byteplus-java-sdk-v2-llmshield</name>
     <description>The Java SDK for Volcengine llmshield</description>
+    <url>https://github.com/byteplus-sdk/byteplus-java-sdk-v2</url>
+    <scm>
+        <url>https://github.com/byteplus-sdk/byteplus-java-sdk-v2</url>
+        <connection>scm:git:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</connection>
+        <developerConnection>scm:git:https://github.com/byteplus-sdk/byteplus-java-sdk-v2.git</developerConnection>
+    </scm>
     <properties>
         <maven.compiler.source>1.8</maven.compiler.source>
         <maven.compiler.target>1.8</maven.compiler.target>
