@@ -2,53 +2,68 @@ package com.byteplus.auth;
 
 import com.byteplus.ApiException;
 import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Instant;
 
 /**
- * SSO {@link Provider} that owns a long-lived in-memory snapshot of the SSO
- * token cache and silently refreshes STS credentials via CloudIdentity OAuth
- * and Portal GetRoleCredentials.
+ * SSO {@link Provider} that resolves STS credentials from the {@code bp sso login}
+ * token cache via CloudIdentity OAuth and Portal GetRoleCredentials.
  *
  * <p>Contract:
  * <ul>
- *   <li>The token cache is read from disk on bootstrap only, and once more for
- *       the invalid_grant fallback. This provider never writes the cache file;
- *       {@code bp sso login} remains the sole writer.</li>
- *   <li>When the SSO access token expires, the provider exchanges the cached
- *       refresh_token at CloudIdentity OAuth, updates in-memory state, then
- *       calls Portal GetRoleCredentials for fresh STS credentials.</li>
- *   <li>If OAuth rejects the refresh_token with invalid_grant-equivalent
- *       errors, the provider re-reads the SSO cache file once. A changed disk
- *       refresh_token means {@code bp sso login} rotated it, so the provider
- *       retries once with that disk state.</li>
+ *   <li>The token cache is re-read from disk on every refresh, so tokens
+ *       refreshed by {@code bp} or other processes are reused. When the cache
+ *       was deleted ({@code bp sso logout}) refresh fails instead of reusing an
+ *       old refresh_token.</li>
+ *   <li>Fast path: if the cached access_token is outside the 60-second expiry
+ *       buffer, the OAuth refresh is skipped; Portal GetRoleCredentials is
+ *       still called to obtain the STS credentials.</li>
+ *   <li>Slow path: exchanges the cached refresh_token at CloudIdentity OAuth.
+ *       By default the new token is kept in memory only; when {@code persist}
+ *       is enabled it is written back following the shared cache protocol
+ *       ({@link CLITokenCacheStore}) before Portal GetRoleCredentials is
+ *       called. Role STS credentials are kept in memory only.</li>
  * </ul>
  */
 class SsoRefreshProvider implements Provider {
 
     private static final String PROVIDER_NAME = "CLIConfigCredentialProvider";
     private static final long EXPIRE_BUFFER_SECONDS = 60;
+    /** Fields that must be unchanged on disk for a write-back to proceed. */
+    private static final String[] BASELINE_KEYS = {
+            "start_url", "session_name", "client_id", "client_secret",
+            "access_token", "refresh_token", "expires_at",
+    };
 
     private final String accountId;
     private final String roleName;
     private final String region;
     private final Path tokenCachePath;
+    private final boolean persist;
+    private final SsoPortalClientFactory clientFactory;
 
-    private SsoTokenCache tokenCache;
     private CredentialValue credentials;
     private long expirationEpoch;
+    private CLITokenCacheStore.RefreshOutcome outcome = new CLITokenCacheStore.RefreshOutcome();
 
-    SsoRefreshProvider(SsoTokenCache tokenCache, String accountId, String roleName,
-                       String region, Path tokenCachePath) {
-        this.tokenCache = tokenCache;
+    SsoRefreshProvider(Path tokenCachePath, String accountId, String roleName, String region,
+                       boolean persist) {
+        this(tokenCachePath, accountId, roleName, region, persist, DEFAULT_FACTORY);
+    }
+
+    /** Test-only constructor accepting a client factory for HTTP injection. */
+    SsoRefreshProvider(Path tokenCachePath, String accountId, String roleName, String region,
+                       boolean persist, SsoPortalClientFactory clientFactory) {
+        this.tokenCachePath = tokenCachePath;
         this.accountId = accountId;
         this.roleName = roleName;
         this.region = region;
-        this.tokenCachePath = tokenCachePath;
+        this.persist = persist;
+        this.clientFactory = clientFactory;
     }
 
     @Override
@@ -68,49 +83,56 @@ class SsoRefreshProvider implements Provider {
         return credentials;
     }
 
+    /** Refresh / write-back result of the latest {@link #refresh()}. */
+    CLITokenCacheStore.RefreshOutcome lastOutcome() {
+        return outcome;
+    }
+
     @Override
     public void refresh() throws ApiException {
-        String accessToken = tokenCache.getAccessToken();
-        if (isNullOrEmpty(accessToken)) {
-            throw new ApiException(PROVIDER_NAME
-                    + ": SSO token cache missing access_token, please run 'bp sso login'");
+        outcome = new CLITokenCacheStore.RefreshOutcome();
+        JsonObject raw = loadCacheFromDisk();
+        SsoTokenCache tokenCache;
+        try {
+            tokenCache = new Gson().fromJson(raw, SsoTokenCache.class);
+        } catch (Exception e) {
+            throw new ApiException(PROVIDER_NAME + ": failed to parse SSO token cache"
+                    + " - please run 'bp sso login'. Cause: " + e.getMessage());
         }
-
-        if (!isTokenExpired(tokenCache.getExpiresAt())) {
+        // A missing access_token is treated as expired and refreshed with the refresh_token.
+        String accessToken = tokenCache.getAccessToken();
+        if (!isNullOrEmpty(accessToken) && !isTokenExpired(tokenCache.getExpiresAt())) {
             fetchRoleCredentials(accessToken);
             return;
         }
 
+        SsoPortalClient.OAuthTokenResponse resp;
         try {
-            accessToken = doRefreshAccessToken(tokenCache);
+            resp = doRefreshAccessToken(tokenCache);
         } catch (InvalidGrantException e) {
-            SsoTokenCache disk = loadCacheFromDisk();
-            if (isNullOrEmpty(disk.getRefreshToken())) {
-                throw new ApiException(PROVIDER_NAME
-                        + ": SSO refresh token rejected and disk cache lacks refresh_token;"
-                        + " please run 'bp sso login'.");
+            throw new ApiException(PROVIDER_NAME
+                    + ": SSO refresh token rejected by OAuth server; please run 'bp sso login'."
+                    + " underlying error: " + e.getMessage());
+        }
+        String expiresAt = Instant.now().plusSeconds(resp.expiresIn)
+                .truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString();
+        outcome.refreshed = true;
+        if (persist) {
+            JsonObject patch = new JsonObject();
+            patch.addProperty("access_token", resp.accessToken);
+            patch.addProperty("expires_at", expiresAt);
+            if (!isNullOrEmpty(resp.refreshToken)) {
+                patch.addProperty("refresh_token", resp.refreshToken);
             }
-            if (disk.getRefreshToken().equals(tokenCache.getRefreshToken())) {
-                throw new ApiException(PROVIDER_NAME
-                        + ": SSO refresh token rejected by OAuth server"
-                        + " (disk cache has the same RT); please run 'bp sso login'."
-                        + " underlying error: " + e.getMessage());
-            }
-            tokenCache = disk;
-            try {
-                accessToken = doRefreshAccessToken(tokenCache);
-            } catch (InvalidGrantException retryEx) {
-                throw new ApiException(PROVIDER_NAME
-                        + ": SSO refresh token rejected; reloaded disk cache but new RT also failed;"
-                        + " please run 'bp sso login'. underlying error: " + retryEx.getMessage());
-            }
+            CLITokenCacheStore.persistRefreshedToken(tokenCachePath, raw, BASELINE_KEYS, patch,
+                    PROVIDER_NAME, outcome);
         }
 
-        fetchRoleCredentials(accessToken);
+        fetchRoleCredentials(resp.accessToken);
     }
 
     private void fetchRoleCredentials(String accessToken) throws ApiException {
-        SsoPortalClient portalClient = new SsoPortalClient(region);
+        SsoPortalClient portalClient = clientFactory.create(region);
         SsoPortalClient.RoleCredentialsResult creds;
         try {
             creds = portalClient.getRoleCredentials(accessToken, accountId, roleName);
@@ -127,7 +149,8 @@ class SsoRefreshProvider implements Provider {
         expirationEpoch = expirationSeconds;
     }
 
-    private String doRefreshAccessToken(SsoTokenCache cache) throws ApiException, InvalidGrantException {
+    private SsoPortalClient.OAuthTokenResponse doRefreshAccessToken(SsoTokenCache cache)
+            throws ApiException, InvalidGrantException {
         String refreshToken = cache.getRefreshToken();
         if (isNullOrEmpty(refreshToken)) {
             throw new ApiException(PROVIDER_NAME
@@ -148,10 +171,9 @@ class SsoRefreshProvider implements Provider {
                     + ": SSO token cache missing client_id or client_secret, please run 'bp sso login'");
         }
 
-        SsoPortalClient portalClient = new SsoPortalClient(region);
-        SsoPortalClient.OAuthTokenResponse resp;
+        SsoPortalClient portalClient = clientFactory.create(region);
         try {
-            resp = portalClient.refreshToken(clientId, clientSecret, refreshToken);
+            return portalClient.refreshToken(clientId, clientSecret, refreshToken);
         } catch (ApiException e) {
             String msg = e.getMessage() != null ? e.getMessage() : "";
             if (msg.contains("invalid_grant") || msg.contains("InvalidGrant")
@@ -161,59 +183,34 @@ class SsoRefreshProvider implements Provider {
             throw new ApiException(PROVIDER_NAME
                     + ": SSO access token refresh failed, please run 'bp sso login'. Cause: " + msg);
         }
-
-        String newAccessToken = resp.accessToken;
-        String newRefreshToken = isNullOrEmpty(resp.refreshToken)
-                ? cache.getRefreshToken() : resp.refreshToken;
-        String newExpiresAt = Instant.now().plusSeconds(resp.expiresIn).toString();
-
-        cache.setAccessToken(newAccessToken);
-        cache.setRefreshToken(newRefreshToken);
-        cache.setExpiresAt(newExpiresAt);
-
-        return newAccessToken;
     }
 
-    private SsoTokenCache loadCacheFromDisk() throws ApiException {
+    private JsonObject loadCacheFromDisk() throws ApiException {
         if (tokenCachePath == null) {
             throw new ApiException(PROVIDER_NAME
-                    + ": SSO cache path not available for disk reload; please run 'bp sso login'");
+                    + ": SSO cache path not available; please run 'bp sso login'");
         }
-        if (!Files.exists(tokenCachePath)) {
+        try {
+            return CLITokenCacheStore.readObject(tokenCachePath);
+        } catch (NoSuchFileException e) {
             throw new ApiException(PROVIDER_NAME
                     + ": SSO token cache file not found: " + tokenCachePath
                     + ", please run 'bp sso login'");
-        }
-        String tokenContent;
-        try {
-            tokenContent = new String(Files.readAllBytes(tokenCachePath), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new ApiException(PROVIDER_NAME
-                    + ": failed to read SSO token cache for disk reload: " + tokenCachePath
+                    + ": failed to read SSO token cache: " + tokenCachePath
                     + " - please run 'bp sso login'. Cause: " + e.getMessage());
         }
-        SsoTokenCache loaded;
-        try {
-            loaded = new Gson().fromJson(tokenContent, SsoTokenCache.class);
-        } catch (Exception e) {
-            throw new ApiException(PROVIDER_NAME
-                    + ": failed to parse SSO token cache during disk reload"
-                    + " - please run 'bp sso login'. Cause: " + e.getMessage());
-        }
-        if (loaded == null) {
-            throw new ApiException(PROVIDER_NAME
-                    + ": SSO token cache file is empty during disk reload, please run 'bp sso login'");
-        }
-        return loaded;
     }
 
+    /** True when {@code expiresAt} is missing, unparsable or within the expiry buffer. */
     private static boolean isTokenExpired(String expiresAt) {
         if (isNullOrEmpty(expiresAt)) {
             return true;
         }
         try {
-            java.time.Instant exp = java.time.Instant.parse(expiresAt.trim());
-            return java.time.Instant.now().isAfter(exp);
+            Instant exp = Instant.parse(expiresAt.trim());
+            return !Instant.now().plusSeconds(EXPIRE_BUFFER_SECONDS).isBefore(exp);
         } catch (java.time.format.DateTimeParseException e) {
             return true;
         }
@@ -239,4 +236,17 @@ class SsoRefreshProvider implements Provider {
             super(msg);
         }
     }
+
+    /** Pluggable client factory; production uses DEFAULT_FACTORY. */
+    interface SsoPortalClientFactory {
+        SsoPortalClient create(String region);
+    }
+
+    private static final SsoPortalClientFactory DEFAULT_FACTORY =
+            new SsoPortalClientFactory() {
+                @Override
+                public SsoPortalClient create(String region) {
+                    return new SsoPortalClient(region);
+                }
+            };
 }
