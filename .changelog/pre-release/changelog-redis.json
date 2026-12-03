@@ -1,19 +1,19 @@
 {
   "actions": [
+    "DescribeDBInstanceSSL",
+    "DisableDBInstanceSSL",
+    "DownloadDBInstanceSSLCertificate",
+    "EnableDBInstanceHA",
+    "ModifyDBInstanceAZConfigure",
+    "RenewDBInstanceSSLCertificate",
+    "ModifyDBInstanceTLSMinVersion",
+    "DescribeBigKeys",
+    "DescribeDBInstanceShards",
     "DescribeDBInstances",
-    "DescribeTasks",
-    "DescribeCrossRegionBackups",
-    "DescribePlannedEvents",
-    "SyncAllowList",
-    "DescribeAllowListDetail",
-    "DescribeBackups",
-    "DescribeBlueGreenDeployments",
-    "DescribeParameterGroups",
-    "DescribePlannedEventImpactDetail",
-    "DescribeAllowLists",
-    "DescribeParameterGroupDetail"
+    "DescribeHotKeys",
+    "EnableDBInstanceSSL"
   ],
-  "description": "REDIS: added DescribePlannedEventImpactDetail；removed CreateEnterpriseDBInstance；modified DescribeAllowListDetail, DescribeAllowLists, DescribeBackups, DescribeBlueGreenDeployments, DescribeDBInstances, DescribeParameterGroupDetail, DescribeTasks, DescribeCrossRegionBackups, DescribeParameterGroups, DescribePlannedEvents, SyncAllowList",
+  "description": "REDIS: added RenewDBInstanceSSLCertificate, DescribeDBInstanceSSL, DisableDBInstanceSSL, DownloadDBInstanceSSLCertificate, EnableDBInstanceSSL, ModifyDBInstanceTLSMinVersion；modified DescribeBigKeys, DescribeDBInstanceShards, DescribeDBInstances, DescribeHotKeys, EnableDBInstanceHA, ModifyDBInstanceAZConfigure",
   "modules": "service/Redis",
-  "type": "breaking-change"
+  "type": "feature"
 }
