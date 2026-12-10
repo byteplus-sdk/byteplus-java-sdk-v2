@@ -14,7 +14,6 @@ package com.byteplus.vpc.model;
 
 import java.util.Objects;
 import java.util.Arrays;
-import com.byteplus.vpc.model.ValueForDescribeIpamCloudMonitorDimensionsOutput;
 import com.google.gson.TypeAdapter;
 import com.google.gson.annotations.JsonAdapter;
 import com.google.gson.annotations.SerializedName;
@@ -27,44 +26,44 @@ import java.util.List;
 import javax.validation.constraints.*;
 import javax.validation.Valid;
 /**
- * DescribeIpamCloudMonitorDimensionsResponse
+ * TagFilterForDescribePortRangeListsInput
  */
 
 
 
-public class DescribeIpamCloudMonitorDimensionsResponse extends com.byteplus.model.AbstractResponse {
-  @SerializedName("RequestId")
-  private String requestId = null;
+public class TagFilterForDescribePortRangeListsInput {
+  @SerializedName("Key")
+  private String key = null;
 
   @SerializedName("Values")
-  private List<ValueForDescribeIpamCloudMonitorDimensionsOutput> values = null;
+  private List<String> values = null;
 
-  public DescribeIpamCloudMonitorDimensionsResponse requestId(String requestId) {
-    this.requestId = requestId;
+  public TagFilterForDescribePortRangeListsInput key(String key) {
+    this.key = key;
     return this;
   }
 
    /**
-   * Get requestId
-   * @return requestId
+   * Get key
+   * @return key
   **/
   @Schema(description = "")
-  public String getRequestId() {
-    return requestId;
+  public String getKey() {
+    return key;
   }
 
-  public void setRequestId(String requestId) {
-    this.requestId = requestId;
+  public void setKey(String key) {
+    this.key = key;
   }
 
-  public DescribeIpamCloudMonitorDimensionsResponse values(List<ValueForDescribeIpamCloudMonitorDimensionsOutput> values) {
+  public TagFilterForDescribePortRangeListsInput values(List<String> values) {
     this.values = values;
     return this;
   }
 
-  public DescribeIpamCloudMonitorDimensionsResponse addValuesItem(ValueForDescribeIpamCloudMonitorDimensionsOutput valuesItem) {
+  public TagFilterForDescribePortRangeListsInput addValuesItem(String valuesItem) {
     if (this.values == null) {
-      this.values = new ArrayList<ValueForDescribeIpamCloudMonitorDimensionsOutput>();
+      this.values = new ArrayList<String>();
     }
     this.values.add(valuesItem);
     return this;
@@ -74,13 +73,12 @@ public class DescribeIpamCloudMonitorDimensionsResponse extends com.byteplus.mod
    * Get values
    * @return values
   **/
-  @Valid
   @Schema(description = "")
-  public List<ValueForDescribeIpamCloudMonitorDimensionsOutput> getValues() {
+  public List<String> getValues() {
     return values;
   }
 
-  public void setValues(List<ValueForDescribeIpamCloudMonitorDimensionsOutput> values) {
+  public void setValues(List<String> values) {
     this.values = values;
   }
 
@@ -93,23 +91,23 @@ public class DescribeIpamCloudMonitorDimensionsResponse extends com.byteplus.mod
     if (o == null || getClass() != o.getClass()) {
       return false;
     }
-    DescribeIpamCloudMonitorDimensionsResponse describeIpamCloudMonitorDimensionsResponse = (DescribeIpamCloudMonitorDimensionsResponse) o;
-    return Objects.equals(this.requestId, describeIpamCloudMonitorDimensionsResponse.requestId) &&
-        Objects.equals(this.values, describeIpamCloudMonitorDimensionsResponse.values);
+    TagFilterForDescribePortRangeListsInput tagFilterForDescribePortRangeListsInput = (TagFilterForDescribePortRangeListsInput) o;
+    return Objects.equals(this.key, tagFilterForDescribePortRangeListsInput.key) &&
+        Objects.equals(this.values, tagFilterForDescribePortRangeListsInput.values);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(requestId, values);
+    return Objects.hash(key, values);
   }
 
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
-    sb.append("class DescribeIpamCloudMonitorDimensionsResponse {\n");
+    sb.append("class TagFilterForDescribePortRangeListsInput {\n");
     
-    sb.append("    requestId: ").append(toIndentedString(requestId)).append("\n");
+    sb.append("    key: ").append(toIndentedString(key)).append("\n");
     sb.append("    values: ").append(toIndentedString(values)).append("\n");
     sb.append("}");
     return sb.toString();
