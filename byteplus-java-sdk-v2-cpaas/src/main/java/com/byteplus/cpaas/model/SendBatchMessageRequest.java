@@ -34,6 +34,9 @@ import javax.validation.Valid;
 
 
 public class SendBatchMessageRequest {
+  @SerializedName("BpRcsSender")
+  private String bpRcsSender = null;
+
   @SerializedName("LanguageCode")
   private String languageCode = null;
 
@@ -49,11 +52,35 @@ public class SendBatchMessageRequest {
   @SerializedName("Sid")
   private String sid = null;
 
+  @SerializedName("SmsSender")
+  private String smsSender = null;
+
   @SerializedName("Tag")
   private String tag = null;
 
   @SerializedName("TaskName")
   private String taskName = null;
+
+  @SerializedName("WhatsappSender")
+  private String whatsappSender = null;
+
+  public SendBatchMessageRequest bpRcsSender(String bpRcsSender) {
+    this.bpRcsSender = bpRcsSender;
+    return this;
+  }
+
+   /**
+   * Get bpRcsSender
+   * @return bpRcsSender
+  **/
+  @Schema(description = "")
+  public String getBpRcsSender() {
+    return bpRcsSender;
+  }
+
+  public void setBpRcsSender(String bpRcsSender) {
+    this.bpRcsSender = bpRcsSender;
+  }
 
   public SendBatchMessageRequest languageCode(String languageCode) {
     this.languageCode = languageCode;
@@ -165,6 +192,24 @@ public class SendBatchMessageRequest {
     this.sid = sid;
   }
 
+  public SendBatchMessageRequest smsSender(String smsSender) {
+    this.smsSender = smsSender;
+    return this;
+  }
+
+   /**
+   * Get smsSender
+   * @return smsSender
+  **/
+  @Schema(description = "")
+  public String getSmsSender() {
+    return smsSender;
+  }
+
+  public void setSmsSender(String smsSender) {
+    this.smsSender = smsSender;
+  }
+
   public SendBatchMessageRequest tag(String tag) {
     this.tag = tag;
     return this;
@@ -201,6 +246,24 @@ public class SendBatchMessageRequest {
     this.taskName = taskName;
   }
 
+  public SendBatchMessageRequest whatsappSender(String whatsappSender) {
+    this.whatsappSender = whatsappSender;
+    return this;
+  }
+
+   /**
+   * Get whatsappSender
+   * @return whatsappSender
+  **/
+  @Schema(description = "")
+  public String getWhatsappSender() {
+    return whatsappSender;
+  }
+
+  public void setWhatsappSender(String whatsappSender) {
+    this.whatsappSender = whatsappSender;
+  }
+
 
   @Override
   public boolean equals(java.lang.Object o) {
@@ -211,18 +274,21 @@ public class SendBatchMessageRequest {
       return false;
     }
     SendBatchMessageRequest sendBatchMessageRequest = (SendBatchMessageRequest) o;
-    return Objects.equals(this.languageCode, sendBatchMessageRequest.languageCode) &&
+    return Objects.equals(this.bpRcsSender, sendBatchMessageRequest.bpRcsSender) &&
+        Objects.equals(this.languageCode, sendBatchMessageRequest.languageCode) &&
         Objects.equals(this.priority, sendBatchMessageRequest.priority) &&
         Objects.equals(this.receiver, sendBatchMessageRequest.receiver) &&
         Objects.equals(this.sceneTemplateCode, sendBatchMessageRequest.sceneTemplateCode) &&
         Objects.equals(this.sid, sendBatchMessageRequest.sid) &&
+        Objects.equals(this.smsSender, sendBatchMessageRequest.smsSender) &&
         Objects.equals(this.tag, sendBatchMessageRequest.tag) &&
-        Objects.equals(this.taskName, sendBatchMessageRequest.taskName);
+        Objects.equals(this.taskName, sendBatchMessageRequest.taskName) &&
+        Objects.equals(this.whatsappSender, sendBatchMessageRequest.whatsappSender);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(languageCode, priority, receiver, sceneTemplateCode, sid, tag, taskName);
+    return Objects.hash(bpRcsSender, languageCode, priority, receiver, sceneTemplateCode, sid, smsSender, tag, taskName, whatsappSender);
   }
 
 
@@ -231,13 +297,16 @@ public class SendBatchMessageRequest {
     StringBuilder sb = new StringBuilder();
     sb.append("class SendBatchMessageRequest {\n");
     
+    sb.append("    bpRcsSender: ").append(toIndentedString(bpRcsSender)).append("\n");
     sb.append("    languageCode: ").append(toIndentedString(languageCode)).append("\n");
     sb.append("    priority: ").append(toIndentedString(priority)).append("\n");
     sb.append("    receiver: ").append(toIndentedString(receiver)).append("\n");
     sb.append("    sceneTemplateCode: ").append(toIndentedString(sceneTemplateCode)).append("\n");
     sb.append("    sid: ").append(toIndentedString(sid)).append("\n");
+    sb.append("    smsSender: ").append(toIndentedString(smsSender)).append("\n");
     sb.append("    tag: ").append(toIndentedString(tag)).append("\n");
     sb.append("    taskName: ").append(toIndentedString(taskName)).append("\n");
+    sb.append("    whatsappSender: ").append(toIndentedString(whatsappSender)).append("\n");
     sb.append("}");
     return sb.toString();
   }

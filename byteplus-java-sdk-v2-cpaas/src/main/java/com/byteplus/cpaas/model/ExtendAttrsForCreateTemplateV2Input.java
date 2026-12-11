@@ -36,14 +36,41 @@ public class ExtendAttrsForCreateTemplateV2Input {
   @SerializedName("CreateFrom")
   private String createFrom = null;
 
+  @SerializedName("Description")
+  private String description = null;
+
+  @SerializedName("EndTime")
+  private String endTime = null;
+
+  @SerializedName("Label")
+  private String label = null;
+
+  @SerializedName("Latitude")
+  private String latitude = null;
+
+  @SerializedName("Longitude")
+  private String longitude = null;
+
   @SerializedName("PhoneNumber")
   private String phoneNumber = null;
 
   @SerializedName("PhoneType")
   private String phoneType = null;
 
+  @SerializedName("Postback")
+  private String postback = null;
+
+  @SerializedName("StartTime")
+  private String startTime = null;
+
   @SerializedName("TerminalOpenType")
   private String terminalOpenType = null;
+
+  @SerializedName("Title")
+  private String title = null;
+
+  @SerializedName("UtcOffset")
+  private String utcOffset = null;
 
   @SerializedName("Variable")
   private String variable = null;
@@ -90,6 +117,96 @@ public class ExtendAttrsForCreateTemplateV2Input {
     this.createFrom = createFrom;
   }
 
+  public ExtendAttrsForCreateTemplateV2Input description(String description) {
+    this.description = description;
+    return this;
+  }
+
+   /**
+   * Get description
+   * @return description
+  **/
+  @Schema(description = "")
+  public String getDescription() {
+    return description;
+  }
+
+  public void setDescription(String description) {
+    this.description = description;
+  }
+
+  public ExtendAttrsForCreateTemplateV2Input endTime(String endTime) {
+    this.endTime = endTime;
+    return this;
+  }
+
+   /**
+   * Get endTime
+   * @return endTime
+  **/
+  @Schema(description = "")
+  public String getEndTime() {
+    return endTime;
+  }
+
+  public void setEndTime(String endTime) {
+    this.endTime = endTime;
+  }
+
+  public ExtendAttrsForCreateTemplateV2Input label(String label) {
+    this.label = label;
+    return this;
+  }
+
+   /**
+   * Get label
+   * @return label
+  **/
+  @Schema(description = "")
+  public String getLabel() {
+    return label;
+  }
+
+  public void setLabel(String label) {
+    this.label = label;
+  }
+
+  public ExtendAttrsForCreateTemplateV2Input latitude(String latitude) {
+    this.latitude = latitude;
+    return this;
+  }
+
+   /**
+   * Get latitude
+   * @return latitude
+  **/
+  @Schema(description = "")
+  public String getLatitude() {
+    return latitude;
+  }
+
+  public void setLatitude(String latitude) {
+    this.latitude = latitude;
+  }
+
+  public ExtendAttrsForCreateTemplateV2Input longitude(String longitude) {
+    this.longitude = longitude;
+    return this;
+  }
+
+   /**
+   * Get longitude
+   * @return longitude
+  **/
+  @Schema(description = "")
+  public String getLongitude() {
+    return longitude;
+  }
+
+  public void setLongitude(String longitude) {
+    this.longitude = longitude;
+  }
+
   public ExtendAttrsForCreateTemplateV2Input phoneNumber(String phoneNumber) {
     this.phoneNumber = phoneNumber;
     return this;
@@ -126,6 +243,42 @@ public class ExtendAttrsForCreateTemplateV2Input {
     this.phoneType = phoneType;
   }
 
+  public ExtendAttrsForCreateTemplateV2Input postback(String postback) {
+    this.postback = postback;
+    return this;
+  }
+
+   /**
+   * Get postback
+   * @return postback
+  **/
+  @Schema(description = "")
+  public String getPostback() {
+    return postback;
+  }
+
+  public void setPostback(String postback) {
+    this.postback = postback;
+  }
+
+  public ExtendAttrsForCreateTemplateV2Input startTime(String startTime) {
+    this.startTime = startTime;
+    return this;
+  }
+
+   /**
+   * Get startTime
+   * @return startTime
+  **/
+  @Schema(description = "")
+  public String getStartTime() {
+    return startTime;
+  }
+
+  public void setStartTime(String startTime) {
+    this.startTime = startTime;
+  }
+
   public ExtendAttrsForCreateTemplateV2Input terminalOpenType(String terminalOpenType) {
     this.terminalOpenType = terminalOpenType;
     return this;
@@ -142,6 +295,42 @@ public class ExtendAttrsForCreateTemplateV2Input {
 
   public void setTerminalOpenType(String terminalOpenType) {
     this.terminalOpenType = terminalOpenType;
+  }
+
+  public ExtendAttrsForCreateTemplateV2Input title(String title) {
+    this.title = title;
+    return this;
+  }
+
+   /**
+   * Get title
+   * @return title
+  **/
+  @Schema(description = "")
+  public String getTitle() {
+    return title;
+  }
+
+  public void setTitle(String title) {
+    this.title = title;
+  }
+
+  public ExtendAttrsForCreateTemplateV2Input utcOffset(String utcOffset) {
+    this.utcOffset = utcOffset;
+    return this;
+  }
+
+   /**
+   * Get utcOffset
+   * @return utcOffset
+  **/
+  @Schema(description = "")
+  public String getUtcOffset() {
+    return utcOffset;
+  }
+
+  public void setUtcOffset(String utcOffset) {
+    this.utcOffset = utcOffset;
   }
 
   public ExtendAttrsForCreateTemplateV2Input variable(String variable) {
@@ -210,9 +399,18 @@ public class ExtendAttrsForCreateTemplateV2Input {
     ExtendAttrsForCreateTemplateV2Input extendAttrsForCreateTemplateV2Input = (ExtendAttrsForCreateTemplateV2Input) o;
     return Objects.equals(this.couponCode, extendAttrsForCreateTemplateV2Input.couponCode) &&
         Objects.equals(this.createFrom, extendAttrsForCreateTemplateV2Input.createFrom) &&
+        Objects.equals(this.description, extendAttrsForCreateTemplateV2Input.description) &&
+        Objects.equals(this.endTime, extendAttrsForCreateTemplateV2Input.endTime) &&
+        Objects.equals(this.label, extendAttrsForCreateTemplateV2Input.label) &&
+        Objects.equals(this.latitude, extendAttrsForCreateTemplateV2Input.latitude) &&
+        Objects.equals(this.longitude, extendAttrsForCreateTemplateV2Input.longitude) &&
         Objects.equals(this.phoneNumber, extendAttrsForCreateTemplateV2Input.phoneNumber) &&
         Objects.equals(this.phoneType, extendAttrsForCreateTemplateV2Input.phoneType) &&
+        Objects.equals(this.postback, extendAttrsForCreateTemplateV2Input.postback) &&
+        Objects.equals(this.startTime, extendAttrsForCreateTemplateV2Input.startTime) &&
         Objects.equals(this.terminalOpenType, extendAttrsForCreateTemplateV2Input.terminalOpenType) &&
+        Objects.equals(this.title, extendAttrsForCreateTemplateV2Input.title) &&
+        Objects.equals(this.utcOffset, extendAttrsForCreateTemplateV2Input.utcOffset) &&
         Objects.equals(this.variable, extendAttrsForCreateTemplateV2Input.variable) &&
         Objects.equals(this.websiteUrl, extendAttrsForCreateTemplateV2Input.websiteUrl) &&
         Objects.equals(this.websiteUrlType, extendAttrsForCreateTemplateV2Input.websiteUrlType);
@@ -220,7 +418,7 @@ public class ExtendAttrsForCreateTemplateV2Input {
 
   @Override
   public int hashCode() {
-    return Objects.hash(couponCode, createFrom, phoneNumber, phoneType, terminalOpenType, variable, websiteUrl, websiteUrlType);
+    return Objects.hash(couponCode, createFrom, description, endTime, label, latitude, longitude, phoneNumber, phoneType, postback, startTime, terminalOpenType, title, utcOffset, variable, websiteUrl, websiteUrlType);
   }
 
 
@@ -231,9 +429,18 @@ public class ExtendAttrsForCreateTemplateV2Input {
     
     sb.append("    couponCode: ").append(toIndentedString(couponCode)).append("\n");
     sb.append("    createFrom: ").append(toIndentedString(createFrom)).append("\n");
+    sb.append("    description: ").append(toIndentedString(description)).append("\n");
+    sb.append("    endTime: ").append(toIndentedString(endTime)).append("\n");
+    sb.append("    label: ").append(toIndentedString(label)).append("\n");
+    sb.append("    latitude: ").append(toIndentedString(latitude)).append("\n");
+    sb.append("    longitude: ").append(toIndentedString(longitude)).append("\n");
     sb.append("    phoneNumber: ").append(toIndentedString(phoneNumber)).append("\n");
     sb.append("    phoneType: ").append(toIndentedString(phoneType)).append("\n");
+    sb.append("    postback: ").append(toIndentedString(postback)).append("\n");
+    sb.append("    startTime: ").append(toIndentedString(startTime)).append("\n");
     sb.append("    terminalOpenType: ").append(toIndentedString(terminalOpenType)).append("\n");
+    sb.append("    title: ").append(toIndentedString(title)).append("\n");
+    sb.append("    utcOffset: ").append(toIndentedString(utcOffset)).append("\n");
     sb.append("    variable: ").append(toIndentedString(variable)).append("\n");
     sb.append("    websiteUrl: ").append(toIndentedString(websiteUrl)).append("\n");
     sb.append("    websiteUrlType: ").append(toIndentedString(websiteUrlType)).append("\n");
