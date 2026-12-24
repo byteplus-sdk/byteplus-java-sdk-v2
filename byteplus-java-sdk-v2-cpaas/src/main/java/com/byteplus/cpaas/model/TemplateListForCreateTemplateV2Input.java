@@ -62,6 +62,9 @@ public class TemplateListForCreateTemplateV2Input {
   @SerializedName("PageDTOList")
   private List<PageDTOListForCreateTemplateV2Input> pageDTOList = null;
 
+  @SerializedName("SendCountry")
+  private String sendCountry = null;
+
   @SerializedName("ServiceNo")
   private String serviceNo = null;
 
@@ -265,6 +268,24 @@ public class TemplateListForCreateTemplateV2Input {
     this.pageDTOList = pageDTOList;
   }
 
+  public TemplateListForCreateTemplateV2Input sendCountry(String sendCountry) {
+    this.sendCountry = sendCountry;
+    return this;
+  }
+
+   /**
+   * Get sendCountry
+   * @return sendCountry
+  **/
+  @Schema(description = "")
+  public String getSendCountry() {
+    return sendCountry;
+  }
+
+  public void setSendCountry(String sendCountry) {
+    this.sendCountry = sendCountry;
+  }
+
   public TemplateListForCreateTemplateV2Input serviceNo(String serviceNo) {
     this.serviceNo = serviceNo;
     return this;
@@ -454,6 +475,7 @@ public class TemplateListForCreateTemplateV2Input {
         Objects.equals(this.format, templateListForCreateTemplateV2Input.format) &&
         Objects.equals(this.originalText, templateListForCreateTemplateV2Input.originalText) &&
         Objects.equals(this.pageDTOList, templateListForCreateTemplateV2Input.pageDTOList) &&
+        Objects.equals(this.sendCountry, templateListForCreateTemplateV2Input.sendCountry) &&
         Objects.equals(this.serviceNo, templateListForCreateTemplateV2Input.serviceNo) &&
         Objects.equals(this.subAccountId, templateListForCreateTemplateV2Input.subAccountId) &&
         Objects.equals(this.templateButtonList, templateListForCreateTemplateV2Input.templateButtonList) &&
@@ -466,7 +488,7 @@ public class TemplateListForCreateTemplateV2Input {
 
   @Override
   public int hashCode() {
-    return Objects.hash(auditStatus, background, cardButtonType, cardHeaderType, carouselBody, fallbackLink, format, originalText, pageDTOList, serviceNo, subAccountId, templateButtonList, templateType, usage, variablesDTOList, vendors, whatsappCatagory);
+    return Objects.hash(auditStatus, background, cardButtonType, cardHeaderType, carouselBody, fallbackLink, format, originalText, pageDTOList, sendCountry, serviceNo, subAccountId, templateButtonList, templateType, usage, variablesDTOList, vendors, whatsappCatagory);
   }
 
 
@@ -484,6 +506,7 @@ public class TemplateListForCreateTemplateV2Input {
     sb.append("    format: ").append(toIndentedString(format)).append("\n");
     sb.append("    originalText: ").append(toIndentedString(originalText)).append("\n");
     sb.append("    pageDTOList: ").append(toIndentedString(pageDTOList)).append("\n");
+    sb.append("    sendCountry: ").append(toIndentedString(sendCountry)).append("\n");
     sb.append("    serviceNo: ").append(toIndentedString(serviceNo)).append("\n");
     sb.append("    subAccountId: ").append(toIndentedString(subAccountId)).append("\n");
     sb.append("    templateButtonList: ").append(toIndentedString(templateButtonList)).append("\n");

@@ -34,6 +34,12 @@ import javax.validation.Valid;
 
 
 public class PageDTOListForGetTemplateV2Output {
+  @SerializedName("CardOrientation")
+  private String cardOrientation = null;
+
+  @SerializedName("ImageAlignment")
+  private String imageAlignment = null;
+
   @SerializedName("PageElementDTOList")
   private List<PageElementDTOListForGetTemplateV2Output> pageElementDTOList = null;
 
@@ -45,6 +51,42 @@ public class PageDTOListForGetTemplateV2Output {
 
   @SerializedName("PageType")
   private String pageType = null;
+
+  public PageDTOListForGetTemplateV2Output cardOrientation(String cardOrientation) {
+    this.cardOrientation = cardOrientation;
+    return this;
+  }
+
+   /**
+   * Get cardOrientation
+   * @return cardOrientation
+  **/
+  @Schema(description = "")
+  public String getCardOrientation() {
+    return cardOrientation;
+  }
+
+  public void setCardOrientation(String cardOrientation) {
+    this.cardOrientation = cardOrientation;
+  }
+
+  public PageDTOListForGetTemplateV2Output imageAlignment(String imageAlignment) {
+    this.imageAlignment = imageAlignment;
+    return this;
+  }
+
+   /**
+   * Get imageAlignment
+   * @return imageAlignment
+  **/
+  @Schema(description = "")
+  public String getImageAlignment() {
+    return imageAlignment;
+  }
+
+  public void setImageAlignment(String imageAlignment) {
+    this.imageAlignment = imageAlignment;
+  }
 
   public PageDTOListForGetTemplateV2Output pageElementDTOList(List<PageElementDTOListForGetTemplateV2Output> pageElementDTOList) {
     this.pageElementDTOList = pageElementDTOList;
@@ -146,7 +188,9 @@ public class PageDTOListForGetTemplateV2Output {
       return false;
     }
     PageDTOListForGetTemplateV2Output pageDTOListForGetTemplateV2Output = (PageDTOListForGetTemplateV2Output) o;
-    return Objects.equals(this.pageElementDTOList, pageDTOListForGetTemplateV2Output.pageElementDTOList) &&
+    return Objects.equals(this.cardOrientation, pageDTOListForGetTemplateV2Output.cardOrientation) &&
+        Objects.equals(this.imageAlignment, pageDTOListForGetTemplateV2Output.imageAlignment) &&
+        Objects.equals(this.pageElementDTOList, pageDTOListForGetTemplateV2Output.pageElementDTOList) &&
         Objects.equals(this.pageLinkList, pageDTOListForGetTemplateV2Output.pageLinkList) &&
         Objects.equals(this.pageName, pageDTOListForGetTemplateV2Output.pageName) &&
         Objects.equals(this.pageType, pageDTOListForGetTemplateV2Output.pageType);
@@ -154,7 +198,7 @@ public class PageDTOListForGetTemplateV2Output {
 
   @Override
   public int hashCode() {
-    return Objects.hash(pageElementDTOList, pageLinkList, pageName, pageType);
+    return Objects.hash(cardOrientation, imageAlignment, pageElementDTOList, pageLinkList, pageName, pageType);
   }
 
 
@@ -163,6 +207,8 @@ public class PageDTOListForGetTemplateV2Output {
     StringBuilder sb = new StringBuilder();
     sb.append("class PageDTOListForGetTemplateV2Output {\n");
     
+    sb.append("    cardOrientation: ").append(toIndentedString(cardOrientation)).append("\n");
+    sb.append("    imageAlignment: ").append(toIndentedString(imageAlignment)).append("\n");
     sb.append("    pageElementDTOList: ").append(toIndentedString(pageElementDTOList)).append("\n");
     sb.append("    pageLinkList: ").append(toIndentedString(pageLinkList)).append("\n");
     sb.append("    pageName: ").append(toIndentedString(pageName)).append("\n");

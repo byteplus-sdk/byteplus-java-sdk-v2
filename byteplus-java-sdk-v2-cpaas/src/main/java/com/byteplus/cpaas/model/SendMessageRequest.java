@@ -33,6 +33,9 @@ import javax.validation.Valid;
 
 
 public class SendMessageRequest {
+  @SerializedName("BpRcsSender")
+  private String bpRcsSender = null;
+
   @SerializedName("LanguageCode")
   private String languageCode = null;
 
@@ -51,8 +54,32 @@ public class SendMessageRequest {
   @SerializedName("Sid")
   private String sid = null;
 
+  @SerializedName("SmsSender")
+  private String smsSender = null;
+
   @SerializedName("Tag")
   private String tag = null;
+
+  @SerializedName("WhatsappSender")
+  private String whatsappSender = null;
+
+  public SendMessageRequest bpRcsSender(String bpRcsSender) {
+    this.bpRcsSender = bpRcsSender;
+    return this;
+  }
+
+   /**
+   * Get bpRcsSender
+   * @return bpRcsSender
+  **/
+  @Schema(description = "")
+  public String getBpRcsSender() {
+    return bpRcsSender;
+  }
+
+  public void setBpRcsSender(String bpRcsSender) {
+    this.bpRcsSender = bpRcsSender;
+  }
 
   public SendMessageRequest languageCode(String languageCode) {
     this.languageCode = languageCode;
@@ -173,6 +200,24 @@ public class SendMessageRequest {
     this.sid = sid;
   }
 
+  public SendMessageRequest smsSender(String smsSender) {
+    this.smsSender = smsSender;
+    return this;
+  }
+
+   /**
+   * Get smsSender
+   * @return smsSender
+  **/
+  @Schema(description = "")
+  public String getSmsSender() {
+    return smsSender;
+  }
+
+  public void setSmsSender(String smsSender) {
+    this.smsSender = smsSender;
+  }
+
   public SendMessageRequest tag(String tag) {
     this.tag = tag;
     return this;
@@ -191,6 +236,24 @@ public class SendMessageRequest {
     this.tag = tag;
   }
 
+  public SendMessageRequest whatsappSender(String whatsappSender) {
+    this.whatsappSender = whatsappSender;
+    return this;
+  }
+
+   /**
+   * Get whatsappSender
+   * @return whatsappSender
+  **/
+  @Schema(description = "")
+  public String getWhatsappSender() {
+    return whatsappSender;
+  }
+
+  public void setWhatsappSender(String whatsappSender) {
+    this.whatsappSender = whatsappSender;
+  }
+
 
   @Override
   public boolean equals(java.lang.Object o) {
@@ -201,18 +264,21 @@ public class SendMessageRequest {
       return false;
     }
     SendMessageRequest sendMessageRequest = (SendMessageRequest) o;
-    return Objects.equals(this.languageCode, sendMessageRequest.languageCode) &&
+    return Objects.equals(this.bpRcsSender, sendMessageRequest.bpRcsSender) &&
+        Objects.equals(this.languageCode, sendMessageRequest.languageCode) &&
         Objects.equals(this.params, sendMessageRequest.params) &&
         Objects.equals(this.priority, sendMessageRequest.priority) &&
         Objects.equals(this.receiver, sendMessageRequest.receiver) &&
         Objects.equals(this.sceneTemplateCode, sendMessageRequest.sceneTemplateCode) &&
         Objects.equals(this.sid, sendMessageRequest.sid) &&
-        Objects.equals(this.tag, sendMessageRequest.tag);
+        Objects.equals(this.smsSender, sendMessageRequest.smsSender) &&
+        Objects.equals(this.tag, sendMessageRequest.tag) &&
+        Objects.equals(this.whatsappSender, sendMessageRequest.whatsappSender);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(languageCode, params, priority, receiver, sceneTemplateCode, sid, tag);
+    return Objects.hash(bpRcsSender, languageCode, params, priority, receiver, sceneTemplateCode, sid, smsSender, tag, whatsappSender);
   }
 
 
@@ -221,13 +287,16 @@ public class SendMessageRequest {
     StringBuilder sb = new StringBuilder();
     sb.append("class SendMessageRequest {\n");
     
+    sb.append("    bpRcsSender: ").append(toIndentedString(bpRcsSender)).append("\n");
     sb.append("    languageCode: ").append(toIndentedString(languageCode)).append("\n");
     sb.append("    params: ").append(toIndentedString(params)).append("\n");
     sb.append("    priority: ").append(toIndentedString(priority)).append("\n");
     sb.append("    receiver: ").append(toIndentedString(receiver)).append("\n");
     sb.append("    sceneTemplateCode: ").append(toIndentedString(sceneTemplateCode)).append("\n");
     sb.append("    sid: ").append(toIndentedString(sid)).append("\n");
+    sb.append("    smsSender: ").append(toIndentedString(smsSender)).append("\n");
     sb.append("    tag: ").append(toIndentedString(tag)).append("\n");
+    sb.append("    whatsappSender: ").append(toIndentedString(whatsappSender)).append("\n");
     sb.append("}");
     return sb.toString();
   }
