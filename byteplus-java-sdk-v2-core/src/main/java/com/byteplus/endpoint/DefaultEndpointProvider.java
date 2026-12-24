@@ -108,6 +108,7 @@ public class DefaultEndpointProvider implements EndpointResolver {
         DEFAULT_ENDPOINT_MAP.put("vs", new ServiceEndpointInfo("vs", true, false));
         DEFAULT_ENDPOINT_MAP.put("aidap", new ServiceEndpointInfo("aidap", false, false));
         DEFAULT_ENDPOINT_MAP.put("mse", new ServiceEndpointInfo("mse", false, false));
+        DEFAULT_ENDPOINT_MAP.put("audio_drama", new ServiceEndpointInfo("audio_drama", false, false));
     }
 
     private static String standardizeDomainServiceCode(String serviceCode) {

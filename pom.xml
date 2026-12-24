@@ -280,5 +280,6 @@
         <module>byteplus-java-sdk-v2-aidap</module>
         <module>byteplus-java-sdk-v2-mse</module>
         <module>byteplus-java-sdk-v2-hbase</module>
+        <module>byteplus-java-sdk-v2-audiodrama</module>
     </modules>
 </project>
